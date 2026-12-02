@@ -355,14 +355,24 @@ func TestNew_TransportUsesEnvironmentProxyAndRoots(t *testing.T) {
 		t.Fatalf("transport = %T, want *UserAgentTransport", client.retry.base)
 	}
 
-	oauthTransport, ok := ua.Base.(*oauth2.Transport)
+	origin, ok := ua.Base.(*originTransport)
 	if !ok {
-		t.Fatalf("UserAgentTransport.Base = %T, want *oauth2.Transport", ua.Base)
+		t.Fatalf("UserAgentTransport.Base = %T, want *originTransport", ua.Base)
 	}
 
-	inner, ok := oauthTransport.Base.(*http.Transport)
+	oauthTransport, ok := origin.auth.(*oauth2.Transport)
 	if !ok {
-		t.Fatalf("oauth2.Transport.Base = %T, want *http.Transport", oauthTransport.Base)
+		t.Fatalf("originTransport.auth = %T, want *oauth2.Transport", origin.auth)
+	}
+
+	httpsOnly, ok := oauthTransport.Base.(*httpsOnlyTransport)
+	if !ok {
+		t.Fatalf("oauth2.Transport.Base = %T, want *httpsOnlyTransport", oauthTransport.Base)
+	}
+
+	inner, ok := httpsOnly.base.(*http.Transport)
+	if !ok {
+		t.Fatalf("httpsOnlyTransport.base = %T, want *http.Transport", httpsOnly.base)
 	}
 
 	if inner.Proxy == nil {
@@ -539,14 +549,24 @@ func TestNew_TransportUsesLoadedRoots(t *testing.T) {
 		t.Fatalf("transport = %T, want *UserAgentTransport", client.retry.base)
 	}
 
-	oauthTransport, ok := ua.Base.(*oauth2.Transport)
+	origin, ok := ua.Base.(*originTransport)
 	if !ok {
-		t.Fatalf("UserAgentTransport.Base = %T, want *oauth2.Transport", ua.Base)
+		t.Fatalf("UserAgentTransport.Base = %T, want *originTransport", ua.Base)
 	}
 
-	inner, ok := oauthTransport.Base.(*http.Transport)
+	oauthTransport, ok := origin.auth.(*oauth2.Transport)
 	if !ok {
-		t.Fatalf("oauth2.Transport.Base = %T, want *http.Transport", oauthTransport.Base)
+		t.Fatalf("originTransport.auth = %T, want *oauth2.Transport", origin.auth)
+	}
+
+	httpsOnly, ok := oauthTransport.Base.(*httpsOnlyTransport)
+	if !ok {
+		t.Fatalf("oauth2.Transport.Base = %T, want *httpsOnlyTransport", oauthTransport.Base)
+	}
+
+	inner, ok := httpsOnly.base.(*http.Transport)
+	if !ok {
+		t.Fatalf("httpsOnlyTransport.base = %T, want *http.Transport", httpsOnly.base)
 	}
 
 	if !trusts(inner.TLSClientConfig.RootCAs, ca.Leaf) {

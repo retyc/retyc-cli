@@ -22,7 +22,8 @@ type Dataroom struct {
 	SessionPublicKey     string `json:"session_public_key"`
 	SessionPrivateKeyEnc string `json:"session_private_key_enc"`
 	// NodeNameSaltEnc is an armored AGE ciphertext (session key) containing
-	// the per-dataroom salt used as prefix for node name hashing. Nil when not set.
+	// the per-dataroom salt used as prefix for node name hashing. Nil on a
+	// dataroom that predates it, which the service refuses to open.
 	NodeNameSaltEnc *string   `json:"node_name_salt_enc"`
 	CreatedAt       time.Time `json:"created_at"`
 	// ExpiresAt and DeletedAt are nil when the dataroom has no expiry or is

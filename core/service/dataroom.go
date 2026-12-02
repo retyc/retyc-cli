@@ -89,8 +89,9 @@ func nodeNameHash(name, salt string) string {
 }
 
 // NameHash returns the name hash of v in the dataroom: SHA-256(salt + v), the
-// hash the API holds for a node name, applied to any string. A dataroom
-// without name salt hashes v alone, as its nodes were.
+// hash the API holds for a node name, applied to any string. A session opened
+// by a member always has a salt (ErrNoNameSalt otherwise); the salt is empty
+// in an admin session only, which computes no name hash.
 func (s *DataroomSession) NameHash(v string) string { return nodeNameHash(v, s.NameSalt) }
 
 // sealedOf returns the encrypted fields of an API node as it answered them.
@@ -264,20 +265,53 @@ func buildDataroomSession(dr *api.Dataroom, userIdentity *age.HybridIdentity) (*
 		return nil, fmt.Errorf("parsing session AGE identity: %w", err)
 	}
 
-	var nameSalt string
-	if dr.NodeNameSaltEnc != nil {
-		nameSalt, err = crypto.DecryptToString(*dr.NodeNameSaltEnc, sessionIdentity)
-		if err != nil {
-			return nil, fmt.Errorf("decrypting name salt: %w", err)
-		}
+	// A dataroom without name salt is refused: its name hashes would be plain
+	// SHA-256 of the names, open to a dictionary attack by whoever reads them,
+	// and an API could obtain as much by leaving the salt out.
+	if dr.NodeNameSaltEnc == nil {
+		return nil, ErrNoNameSalt
+	}
+	nameSalt, err := crypto.DecryptToString(*dr.NodeNameSaltEnc, sessionIdentity)
+	if err != nil {
+		return nil, fmt.Errorf("decrypting name salt: %w", err)
+	}
+	if nameSalt == "" {
+		return nil, ErrNoNameSalt
+	}
+
+	publicKey, err := sessionPublicKey(sessionIdentity, dr.SessionPublicKey)
+	if err != nil {
+		return nil, err
 	}
 
 	return &dataroomSession{
 		Identity:   sessionIdentity,
-		PublicKey:  dr.SessionPublicKey,
+		PublicKey:  publicKey,
 		PrivateKey: sessionPrivKey,
 		NameSalt:   nameSalt,
 	}, nil
+}
+
+// ErrNoNameSalt is returned for a dataroom that has no name salt, or an empty
+// one.
+var ErrNoNameSalt = errors.New("the storage space has no name salt: it is not supported by this version")
+
+// ErrSessionKeyMismatch is returned when the session public key the API
+// announces for a dataroom is not the one of the session private key the
+// caller has just decrypted.
+var ErrSessionKeyMismatch = errors.New("the session public key of the storage space does not match its private key")
+
+// sessionPublicKey returns the public key names, link targets and chunks are
+// encrypted for: the one derived from the decrypted session identity, never
+// the one the API announces. An API that announces another key is refused: it
+// would read everything uploaded from then on.
+func sessionPublicKey(identity *age.HybridIdentity, announced string) (string, error) {
+	derived := identity.Recipient().String()
+	if announced != "" && announced != derived {
+		return "", ErrSessionKeyMismatch
+	}
+
+	return derived, nil
 }
 
 // DataroomSession is the exported alias for the per-dataroom crypto session.

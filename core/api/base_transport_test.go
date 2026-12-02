@@ -71,9 +71,13 @@ func TestWithBaseTransport_NilKeepsDefault(t *testing.T) {
 		if !ok {
 			t.Fatalf("layer under retry = %T, want *UserAgentTransport", client.retry.base)
 		}
-		base, ok := ua.Base.(*http.Transport)
+		httpsOnly, ok := ua.Base.(*httpsOnlyTransport)
 		if !ok {
-			t.Fatalf("base transport = %T, want *http.Transport", ua.Base)
+			t.Fatalf("layer under User-Agent = %T, want *httpsOnlyTransport", ua.Base)
+		}
+		base, ok := httpsOnly.base.(*http.Transport)
+		if !ok {
+			t.Fatalf("base transport = %T, want *http.Transport", httpsOnly.base)
 		}
 		if base.ResponseHeaderTimeout != 60*time.Second {
 			t.Errorf("ResponseHeaderTimeout = %s, want 60s", base.ResponseHeaderTimeout)

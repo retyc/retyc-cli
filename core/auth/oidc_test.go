@@ -620,3 +620,75 @@ func TestRefreshingTokenSource_Expire(t *testing.T) {
 		t.Errorf("held token valid = %v, refresh token %q", held.Valid(), src.tok.RefreshToken)
 	}
 }
+
+// A token obtained with RETYC_TOKEN is not the one of the store, even when a
+// login is stored: refreshing it must not replace that login.
+func TestGetValidTokenFrom_EnvTokenIsNotFromStore(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"access_token": "env-refreshed-token", "token_type": "Bearer", "expires_in": 3600,
+		})
+	}))
+	defer srv.Close()
+
+	t.Setenv("RETYC_CONFIG_DIR", t.TempDir())
+	t.Setenv("RETYC_TOKEN", "offline-token")
+
+	diskTok := &oauth2.Token{
+		AccessToken: "disk-access-token", TokenType: "Bearer",
+		RefreshToken: "disk-refresh", Expiry: time.Now().Add(time.Hour),
+	}
+	if err := Tokens().Save(diskTok); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	cfg := config.OIDCConfig{ClientID: "test", TokenURL: srv.URL}
+
+	tok, fromStore, err := GetValidTokenFrom(context.Background(), cfg, http.DefaultClient)
+	if err != nil {
+		t.Fatalf("GetValidTokenFrom() error = %v", err)
+	}
+	if tok.AccessToken != "env-refreshed-token" || fromStore {
+		t.Errorf("token %q, fromStore %v; want the RETYC_TOKEN one, not from the store", tok.AccessToken, fromStore)
+	}
+
+	// The stored login is untouched.
+	stored, err := Tokens().Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if stored.AccessToken != "disk-access-token" {
+		t.Errorf("stored AccessToken = %q, want disk-access-token", stored.AccessToken)
+	}
+}
+
+// The stored login GetValidToken falls back to when RETYC_TOKEN has expired
+// is the one of the store.
+func TestGetValidTokenFrom_FallbackIsFromStore(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "invalid_grant"})
+	}))
+	defer srv.Close()
+
+	t.Setenv("RETYC_CONFIG_DIR", t.TempDir())
+	t.Setenv("RETYC_TOKEN", "expired-offline-token")
+
+	diskTok := &oauth2.Token{
+		AccessToken: "disk-access-token", TokenType: "Bearer",
+		RefreshToken: "disk-refresh", Expiry: time.Now().Add(time.Hour),
+	}
+	if err := Tokens().Save(diskTok); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	cfg := config.OIDCConfig{ClientID: "test", TokenURL: srv.URL}
+
+	tok, fromStore, err := GetValidTokenFrom(context.Background(), cfg, http.DefaultClient)
+	if err != nil {
+		t.Fatalf("GetValidTokenFrom() error = %v", err)
+	}
+	if tok.AccessToken != "disk-access-token" || !fromStore {
+		t.Errorf("token %q, fromStore %v; want the stored one, from the store", tok.AccessToken, fromStore)
+	}
+}

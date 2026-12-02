@@ -43,9 +43,14 @@ func ResolveAdminDataroomSession(
 		return nil, fmt.Errorf("parsing session AGE identity: %w", err)
 	}
 
+	publicKey, err := sessionPublicKey(sessionIdentity, dr.SessionPublicKey)
+	if err != nil {
+		return nil, err
+	}
+
 	return &DataroomSession{
 		Identity:   sessionIdentity,
-		PublicKey:  dr.SessionPublicKey,
+		PublicKey:  publicKey,
 		PrivateKey: sessionPrivKey,
 	}, nil
 }

@@ -35,7 +35,8 @@ api:
   base_url: https://api.example.com
 ```
 
-or `RETYC_API_BASE_URL=https://api.example.com` for a single command.
+or `RETYC_API_BASE_URL=https://api.example.com` for a single command. The URL must be
+`https://`: plain `http://` is accepted for `localhost` only.
 
 ### Run without prompts (CI, scripts, MCP)
 
@@ -238,4 +239,4 @@ off when the headers carry one. `scripts/start-jaeger.sh` runs a local Jaeger
 
 Binaries built without `-tags prod` (`go build .`) use `.retyc/` in the current directory
 and the development API. `--insecure` / `-k`, `insecure: true` or `RETYC_INSECURE` skip TLS
-verification; release binaries have no such option.
+verification and accept a plain `http://` API; release binaries have no such option.

@@ -30,10 +30,15 @@ func newUserRmFixture(
 	if err != nil {
 		t.Fatal(err)
 	}
+	sessionIdentity, err := crypto.ParseIdentity(sessionPrivKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessionPub := sessionIdentity.Recipient().String()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /dataroom/dr1", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"id": "dr1", "session_private_key_enc": enc, "session_public_key": "age1pq1unused",
+			"id": "dr1", "session_private_key_enc": enc, "session_public_key": sessionPub,
 		})
 	})
 	mux.HandleFunc("GET /dataroom/dr1/users", func(w http.ResponseWriter, _ *http.Request) {

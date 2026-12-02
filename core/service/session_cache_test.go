@@ -165,6 +165,11 @@ func TestResolveDataroomSession_UsesProcessCacheWhenEnabled(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	saltEnc, err := crypto.EncryptStringForKeys("salt", []string{sessKey.Recipient().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	var apiCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		apiCalls.Add(1)
@@ -172,6 +177,7 @@ func TestResolveDataroomSession_UsesProcessCacheWhenEnabled(t *testing.T) {
 		case "/dataroom/dr1":
 			_ = json.NewEncoder(w).Encode(api.Dataroom{
 				ID: "dr1", SessionPublicKey: sessKey.Recipient().String(), SessionPrivateKeyEnc: sessPrivEnc,
+				NodeNameSaltEnc: &saltEnc,
 			})
 		case "/user/me/key/active":
 			_ = json.NewEncoder(w).Encode(api.UserKey{

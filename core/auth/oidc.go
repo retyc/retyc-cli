@@ -138,7 +138,7 @@ func RequestDeviceCode(
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 	if err != nil {
 		return nil, fmt.Errorf("reading response body: %w", err)
 	}
@@ -187,7 +187,7 @@ func PollToken(
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 	if err != nil {
 		return nil, fmt.Errorf("reading token response body: %w", err)
 	}
@@ -300,7 +300,7 @@ func Refresh(
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 	if err != nil {
 		return nil, fmt.Errorf("reading refresh response body: %w", err)
 	}
@@ -358,7 +358,7 @@ func Revoke(ctx context.Context, cfg config.OIDCConfig, refreshToken string, htt
 	defer resp.Body.Close() //nolint:errcheck
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, readErr := io.ReadAll(resp.Body)
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 		if readErr != nil {
 			return fmt.Errorf("end_session endpoint returned %d (could not read body: %w)", resp.StatusCode, readErr)
 		}
@@ -441,6 +441,11 @@ func (s *RefreshingTokenSource) Expire() {
 	s.tok = &expired
 }
 
+// responseBodyMax bounds what is read of a response of the OIDC provider (a
+// token response is a few kilobytes): a longer body is cut, and fails to
+// decode.
+const responseBodyMax = 1 << 20
+
 // GetValidToken returns a valid token for the current session.
 //
 // If the RETYC_TOKEN environment variable is set, it is used as an offline
@@ -459,23 +464,57 @@ func (s *RefreshingTokenSource) Expire() {
 // Callers should handle ErrNoToken (not authenticated) and ErrNoRefreshToken
 // (expired, must re-authenticate via DeviceFlow) as non-fatal states.
 func GetValidToken(ctx context.Context, cfg config.OIDCConfig, httpClient *http.Client) (*oauth2.Token, error) {
+	tok, _, err := GetValidTokenFrom(ctx, cfg, httpClient)
+
+	return tok, err
+}
+
+// GetValidTokenFrom is GetValidToken, and reports whether the token is the
+// one of the token store (fromStore) rather than one obtained with
+// RETYC_TOKEN. Only a token of the store may be written back to it when it is
+// refreshed: a token obtained with RETYC_TOKEN would replace the stored login
+// with the identity of the environment.
+func GetValidTokenFrom(
+	ctx context.Context, cfg config.OIDCConfig, httpClient *http.Client,
+) (tok *oauth2.Token, fromStore bool, err error) {
+	tok, err = envToken(ctx, cfg, httpClient)
+	if err != nil || tok != nil {
+		return tok, false, err
+	}
+
+	tok, err = storedToken(ctx, cfg, httpClient)
+
+	return tok, err == nil, err
+}
+
+// envToken exchanges RETYC_TOKEN for an access token. It returns a nil token
+// without error when the variable is not set, or holds an expired or revoked
+// token: the caller then turns to the token store.
+func envToken(ctx context.Context, cfg config.OIDCConfig, httpClient *http.Client) (*oauth2.Token, error) {
 	// CI/CD path: RETYC_TOKEN holds an offline refresh token.
 	// If it is expired or revoked (invalid_grant → ErrNoRefreshToken), emit a
 	// warning and fall through to the disk token so that interactive MCP users
 	// are not locked out when RETYC_TOKEN is also configured with a stale value.
-	if envToken := config.Token(); envToken != "" {
-		tok, err := Refresh(ctx, cfg, envToken, httpClient)
-		if err != nil {
-			if !errors.Is(err, ErrNoRefreshToken) {
-				return nil, fmt.Errorf("RETYC_TOKEN refresh failed: %w", err)
-			}
-			fmt.Fprintf(diag.Writer(), "warning: RETYC_TOKEN is expired or revoked, falling back to stored disk token\n")
-			// Fall through to the disk token path below.
-		} else {
-			return tok, nil
+	env := config.Token()
+	if env == "" {
+		return nil, nil //nolint:nilnil // no token and no error: not set
+	}
+	tok, err := Refresh(ctx, cfg, env, httpClient)
+	if err != nil {
+		if !errors.Is(err, ErrNoRefreshToken) {
+			return nil, fmt.Errorf("RETYC_TOKEN refresh failed: %w", err)
 		}
+		fmt.Fprintf(diag.Writer(), "warning: RETYC_TOKEN is expired or revoked, falling back to stored disk token\n")
+
+		return nil, nil //nolint:nilnil // the caller falls back to the store
 	}
 
+	return tok, nil
+}
+
+// storedToken returns the token of the store, refreshed and saved when it has
+// expired.
+func storedToken(ctx context.Context, cfg config.OIDCConfig, httpClient *http.Client) (*oauth2.Token, error) {
 	tok, err := Tokens().Load()
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {

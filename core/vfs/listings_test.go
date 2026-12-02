@@ -337,6 +337,10 @@ func TestFS_Session_ReusesStartupIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	saltEnc, err := crypto.EncryptStringForKeys("salt", []string{sessKey.Recipient().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/dataroom/dr1" {
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
@@ -344,8 +348,9 @@ func TestFS_Session_ReusesStartupIdentity(t *testing.T) {
 
 			return
 		}
-		_, _ = fmt.Fprintf(w, `{"id":"dr1","session_public_key":%q,"session_private_key_enc":%q}`,
-			sessKey.Recipient().String(), sessPrivEnc)
+		_, _ = fmt.Fprintf(w,
+			`{"id":"dr1","session_public_key":%q,"session_private_key_enc":%q,"node_name_salt_enc":%q}`,
+			sessKey.Recipient().String(), sessPrivEnc, saltEnc)
 	}))
 	t.Cleanup(srv.Close)
 

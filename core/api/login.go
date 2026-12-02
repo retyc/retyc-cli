@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,10 +23,19 @@ type publicLoginConfig struct {
 
 // oidcDiscovery holds the relevant fields from the OIDC discovery document.
 type oidcDiscovery struct {
+	Issuer                      string `json:"issuer"`
 	DeviceAuthorizationEndpoint string `json:"device_authorization_endpoint"`
 	TokenEndpoint               string `json:"token_endpoint"`
 	EndSessionEndpoint          string `json:"end_session_endpoint"`
 }
+
+// loginBodyMax bounds the login configuration and the discovery document, a
+// few kilobytes each.
+const loginBodyMax = 1 << 20
+
+// ErrOIDCDiscovery is returned for an OIDC discovery document that cannot be
+// trusted with a login.
+var ErrOIDCDiscovery = errors.New("invalid OIDC discovery document")
 
 // FetchOIDCConfig retrieves the public OIDC configuration from POST /login/config/public
 // and completes it with endpoint URLs from the OIDC discovery document.
@@ -45,7 +55,7 @@ func FetchOIDCConfig(ctx context.Context, baseURL string, httpClient *http.Clien
 	defer resp.Body.Close() //nolint:errcheck
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, readErr := io.ReadAll(resp.Body)
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, errorBodyMax))
 		if readErr != nil {
 			return nil, fmt.Errorf("public login config: API error %d (could not read body: %w)", resp.StatusCode, readErr)
 		}
@@ -54,7 +64,7 @@ func FetchOIDCConfig(ctx context.Context, baseURL string, httpClient *http.Clien
 	}
 
 	var pub publicLoginConfig
-	if err := json.NewDecoder(resp.Body).Decode(&pub); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, loginBodyMax)).Decode(&pub); err != nil {
 		return nil, fmt.Errorf("decoding public login config: %w", err)
 	}
 
@@ -73,7 +83,7 @@ func FetchOIDCConfig(ctx context.Context, baseURL string, httpClient *http.Clien
 	defer resp2.Body.Close() //nolint:errcheck
 
 	if resp2.StatusCode < 200 || resp2.StatusCode >= 300 {
-		body, readErr := io.ReadAll(resp2.Body)
+		body, readErr := io.ReadAll(io.LimitReader(resp2.Body, errorBodyMax))
 		if readErr != nil {
 			return nil, fmt.Errorf("OIDC discovery: API error %d (could not read body: %w)", resp2.StatusCode, readErr)
 		}
@@ -82,8 +92,14 @@ func FetchOIDCConfig(ctx context.Context, baseURL string, httpClient *http.Clien
 	}
 
 	var disc oidcDiscovery
-	if err := json.NewDecoder(resp2.Body).Decode(&disc); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp2.Body, loginBodyMax)).Decode(&disc); err != nil {
 		return nil, fmt.Errorf("decoding OIDC discovery: %w", err)
+	}
+
+	// OpenID Connect Discovery, section 4.3: the document must be the one of
+	// the issuer it was asked for. Its endpoints receive the refresh token.
+	if strings.TrimRight(disc.Issuer, "/") != strings.TrimRight(pub.Issuer, "/") {
+		return nil, fmt.Errorf("%w: the document is the one of another issuer", ErrOIDCDiscovery)
 	}
 
 	return &config.OIDCConfig{

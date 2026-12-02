@@ -230,8 +230,8 @@ MLKEM768-X25519 hybrid only (`AGE-SECRET-KEY-PQ-1…`, `age1pq1…`), no X25519.
   and, through an ephemeral key, for the transfer passphrase.
 - Dataroom: one permanent session keypair; `session_private_key_enc` re-encrypted for
   all members on every member change (rekey). Names, types and chunks are encrypted for
-  the session public key. `name_hash = SHA-256(nameSalt + name)` (salt empty on old
-  datarooms).
+  the session public key. `name_hash = SHA-256(nameSalt + name)`; a dataroom without
+  name salt is refused (`service.ErrNoNameSalt`).
 - Formats: chunks = raw binary AGE; metadata (names, types, keys) = armored AGE.
 - Admin: the organization identity is a local file, never fetched, no passphrase.
 
