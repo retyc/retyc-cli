@@ -129,7 +129,12 @@ func New(baseURL, userAgent string, tokSource oauth2.TokenSource, insecure, debu
 	// Authorization header at all.
 	inner := base
 	if tokSource != nil {
-		inner = &oauth2.Transport{Source: tokSource, Base: base}
+		// The token goes to the API only, never where a redirect leads.
+		inner = &originTransport{
+			origin: baseOrigin(baseURL),
+			auth:   &oauth2.Transport{Source: tokSource, Base: base},
+			plain:  base,
+		}
 	}
 
 	var transport http.RoundTripper = &UserAgentTransport{

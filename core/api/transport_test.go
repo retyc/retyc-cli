@@ -355,9 +355,14 @@ func TestNew_TransportUsesEnvironmentProxyAndRoots(t *testing.T) {
 		t.Fatalf("transport = %T, want *UserAgentTransport", client.retry.base)
 	}
 
-	oauthTransport, ok := ua.Base.(*oauth2.Transport)
+	origin, ok := ua.Base.(*originTransport)
 	if !ok {
-		t.Fatalf("UserAgentTransport.Base = %T, want *oauth2.Transport", ua.Base)
+		t.Fatalf("UserAgentTransport.Base = %T, want *originTransport", ua.Base)
+	}
+
+	oauthTransport, ok := origin.auth.(*oauth2.Transport)
+	if !ok {
+		t.Fatalf("originTransport.auth = %T, want *oauth2.Transport", origin.auth)
 	}
 
 	inner, ok := oauthTransport.Base.(*http.Transport)
@@ -539,9 +544,14 @@ func TestNew_TransportUsesLoadedRoots(t *testing.T) {
 		t.Fatalf("transport = %T, want *UserAgentTransport", client.retry.base)
 	}
 
-	oauthTransport, ok := ua.Base.(*oauth2.Transport)
+	origin, ok := ua.Base.(*originTransport)
 	if !ok {
-		t.Fatalf("UserAgentTransport.Base = %T, want *oauth2.Transport", ua.Base)
+		t.Fatalf("UserAgentTransport.Base = %T, want *originTransport", ua.Base)
+	}
+
+	oauthTransport, ok := origin.auth.(*oauth2.Transport)
+	if !ok {
+		t.Fatalf("originTransport.auth = %T, want *oauth2.Transport", origin.auth)
 	}
 
 	inner, ok := oauthTransport.Base.(*http.Transport)
