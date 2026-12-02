@@ -309,6 +309,17 @@ func newHTTPClient(insecure, debug bool) *http.Client {
 	}
 }
 
+// debugBodyMax is the most the --debug trace reads of a response to print it,
+// the bound the OIDC client itself puts on what it reads.
+const debugBodyMax = 1 << 20
+
+// prefixedBody is a response body whose start was read for the trace: Reader
+// gives that start back, then the rest; Closer closes the body.
+type prefixedBody struct {
+	io.Reader
+	io.Closer
+}
+
 // debugTransport is an http.RoundTripper that logs requests and responses to stderr.
 type debugTransport struct {
 	wrapped http.RoundTripper
@@ -322,13 +333,26 @@ func (t *debugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 
-	body, err := io.ReadAll(resp.Body)
-	resp.Body.Close() //nolint:errcheck,gosec // G104: body already fully read, close error irrelevant
+	// One byte more than shown tells a body that is too long from one that
+	// fits exactly. What is read here is all the trace holds in memory: the
+	// caller keeps its own bound on the rest.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, debugBodyMax+1))
 	if err != nil {
+		resp.Body.Close() //nolint:errcheck,gosec // G104: the read error is the one reported
+
 		return nil, fmt.Errorf("reading response: %w", err)
 	}
 
 	fmt.Fprintf(os.Stderr, "< %s\n", resp.Status)
+	if len(body) > debugBodyMax {
+		fmt.Fprintf(os.Stderr, "  (more than %d bytes, not shown)\n", debugBodyMax)
+		// The caller reads what was taken here, then the rest of the body.
+		resp.Body = &prefixedBody{Reader: io.MultiReader(bytes.NewReader(body), resp.Body), Closer: resp.Body}
+
+		return resp, nil
+	}
+	resp.Body.Close() //nolint:errcheck,gosec // G104: body already fully read, close error irrelevant
+
 	if len(body) > 0 {
 		var buf bytes.Buffer
 		if json.Indent(&buf, redactDebugBody(body), "  ", "  ") == nil {

@@ -138,7 +138,7 @@ func RequestDeviceCode(
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 	if err != nil {
 		return nil, fmt.Errorf("reading response body: %w", err)
 	}
@@ -187,7 +187,7 @@ func PollToken(
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 	if err != nil {
 		return nil, fmt.Errorf("reading token response body: %w", err)
 	}
@@ -300,7 +300,7 @@ func Refresh(
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 	if err != nil {
 		return nil, fmt.Errorf("reading refresh response body: %w", err)
 	}
@@ -358,7 +358,7 @@ func Revoke(ctx context.Context, cfg config.OIDCConfig, refreshToken string, htt
 	defer resp.Body.Close() //nolint:errcheck
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, readErr := io.ReadAll(resp.Body)
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 		if readErr != nil {
 			return fmt.Errorf("end_session endpoint returned %d (could not read body: %w)", resp.StatusCode, readErr)
 		}
@@ -440,6 +440,11 @@ func (s *RefreshingTokenSource) Expire() {
 	expired.Expiry = time.Now().Add(-time.Minute)
 	s.tok = &expired
 }
+
+// responseBodyMax bounds what is read of a response of the OIDC provider (a
+// token response is a few kilobytes): a longer body is cut, and fails to
+// decode.
+const responseBodyMax = 1 << 20
 
 // GetValidToken returns a valid token for the current session.
 //

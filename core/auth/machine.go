@@ -118,7 +118,7 @@ func (s *MachineTokenSource) request(ctx context.Context) (*oauth2.Token, error)
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, responseBodyMax))
 	if err != nil {
 		return nil, fmt.Errorf("reading machine token response: %w", err)
 	}

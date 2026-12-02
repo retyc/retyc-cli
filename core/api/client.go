@@ -352,6 +352,52 @@ func (c *Client) GetBytes(ctx context.Context, path string) ([]byte, error) {
 	return c.getBytes(ctx, path, 0)
 }
 
+// ErrResponseTooLarge is returned for a response whose body is larger than
+// anything the API sends: the body is not read to its end.
+var ErrResponseTooLarge = errors.New("response too large")
+
+// Bounds on the body of a 2xx response read whole in memory, so that a server
+// or a proxy gone wrong cannot have the process allocate without end. Both
+// are far above what the API sends: a page of a listing for jsonBodyMax, an
+// encrypted chunk fetched without a size of its own (transfers) for
+// rawBodyMax.
+const (
+	jsonBodyMax = 64 << 20
+	rawBodyMax  = 256 << 20
+)
+
+// readBody reads the body of resp: at most limit bytes of a 2xx response,
+// ErrResponseTooLarge beyond, and the first errorBodyMax bytes of a refusal,
+// whose body only feeds an error message.
+func readBody(resp *http.Response, limit int64) ([]byte, error) {
+	return readBounded(resp.StatusCode, resp.ContentLength, resp.Body, limit)
+}
+
+// readBounded is readBody over the parts of a response it reads.
+func readBounded(status int, announced int64, r io.Reader, limit int64) ([]byte, error) {
+	refusal := status < 200 || status >= 300
+	if refusal {
+		limit = errorBodyMax
+	} else if announced > limit {
+		return nil, fmt.Errorf("%w: %d bytes announced, limit %d", ErrResponseTooLarge, announced, limit)
+	}
+	// One byte more than allowed tells a body that is too long from one that
+	// fits exactly.
+	body, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("reading response: %w", err)
+	}
+	if int64(len(body)) > limit {
+		if refusal {
+			return body[:limit], nil
+		}
+
+		return nil, fmt.Errorf("%w: more than %d bytes", ErrResponseTooLarge, limit)
+	}
+
+	return body, nil
+}
+
 // errorBodyMax bounds what getBytes keeps of the body of a refusal when the
 // download itself is bounded.
 const errorBodyMax = 64 << 10
@@ -396,9 +442,13 @@ func (c *Client) getBytes(ctx context.Context, path string, limit int64) ([]byte
 		src = io.LimitReader(resp.Body, bound+1)
 	}
 
-	body, err := io.ReadAll(src)
-	if err != nil {
-		return nil, fmt.Errorf("reading response: %w", err)
+	var body []byte
+	if limit > 0 {
+		if body, err = io.ReadAll(src); err != nil {
+			return nil, fmt.Errorf("reading response: %w", err)
+		}
+	} else if body, err = readBody(resp, rawBodyMax); err != nil {
+		return nil, err
 	}
 
 	if c.debug {
@@ -465,9 +515,9 @@ func (c *Client) doHeader(req *http.Request, dst any) (http.Header, error) {
 	}
 	defer resp.Body.Close() //nolint:errcheck
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readBody(resp, jsonBodyMax)
 	if err != nil {
-		return nil, fmt.Errorf("reading response: %w", err)
+		return nil, err
 	}
 
 	if c.debug {
