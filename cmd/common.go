@@ -80,28 +80,17 @@ func mustGetToken(ctx context.Context, cfg *config.Config) (oauth2.TokenSource, 
 		return src, nil
 	}
 
-	persist := config.Token() == ""
-
 	// When using stored tokens, check the token file before making any HTTP
 	// calls. This avoids two unnecessary round-trips (FetchOIDCConfig) just to
 	// discover that no token exists — which would otherwise block callers
 	// (e.g. MCP tools) for up to the HTTP timeout duration.
-	if persist {
+	if config.Token() == "" {
 		if _, err := auth.Tokens().Load(); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
 				return nil, fmt.Errorf("not authenticated, run `retyc auth login`: %w", auth.ErrNoToken)
 			}
 
 			return nil, fmt.Errorf("loading stored token: %w", err)
-		}
-	} else {
-		// RETYC_TOKEN is set but may be expired. If a disk token exists (e.g.
-		// saved by the MCP device flow), GetValidToken will fall through to it.
-		// In that case persist must be true so that future token refreshes are
-		// written back to disk — otherwise a rotated refresh token is lost and
-		// the user is forced to re-login on the next server start.
-		if _, err := auth.Tokens().Load(); err == nil {
-			persist = true
 		}
 	}
 
@@ -112,7 +101,11 @@ func mustGetToken(ctx context.Context, cfg *config.Config) (oauth2.TokenSource, 
 		return nil, fmt.Errorf("fetching OIDC config: %w", err)
 	}
 
-	tok, err := auth.GetValidToken(ctx, *oidcCfg, httpClient)
+	// A token of the store is written back when refreshed, so that a rotated
+	// refresh token is not lost; this includes the stored login GetValidToken
+	// falls back to when RETYC_TOKEN has expired. A token obtained with
+	// RETYC_TOKEN never reaches the disk: it would replace the stored login.
+	tok, persist, err := auth.GetValidTokenFrom(ctx, *oidcCfg, httpClient)
 	if err != nil {
 		switch {
 		case errors.Is(err, auth.ErrNoToken), errors.Is(err, auth.ErrNoRefreshToken):
