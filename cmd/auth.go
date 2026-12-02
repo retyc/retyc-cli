@@ -1,16 +1,13 @@
 package cmd
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
 	"time"
 
@@ -55,7 +52,7 @@ var authLoginCmd = &cobra.Command{
 		}
 
 		ctx := cmd.Context()
-		httpClient := newHTTPClient(insecure, debug)
+		httpClient := newHTTPClient(insecure)
 
 		oidcCfg, err := api.FetchOIDCConfig(ctx, cfg.API.BaseURL, httpClient)
 		if err != nil {
@@ -116,7 +113,7 @@ var authLogoutCmd = &cobra.Command{
 		} else {
 			baseURL = cfg.API.BaseURL
 		}
-		warnings, err := service.Logout(cmd.Context(), baseURL, newHTTPClient(insecure, debug))
+		warnings, err := service.Logout(cmd.Context(), baseURL, newHTTPClient(insecure))
 		for _, w := range warnings {
 			fmt.Fprintf(os.Stderr, "warning: %v\n", w)
 		}
@@ -172,7 +169,7 @@ var authStatusCmd = &cobra.Command{
 		}
 
 		ctx := cmd.Context()
-		httpClient := newHTTPClient(insecure, debug)
+		httpClient := newHTTPClient(insecure)
 
 		oidcCfg, err := api.FetchOIDCConfig(ctx, cfg.API.BaseURL, httpClient)
 		if err != nil {
@@ -253,7 +250,7 @@ func machineAuthStatus(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 
-	client := api.New(cfg.API.BaseURL, cliUserAgent(), src, insecure, debug,
+	client := api.New(cfg.API.BaseURL, cliUserAgent(), src, insecure,
 		apiRetry(cfg), api.WithUnsafeWrite(cfg.API.UnsafeWrite))
 	userKey, err := client.GetActiveKey(ctx)
 	var httpErr *api.HTTPError
@@ -282,21 +279,17 @@ func machineAuthStatus(ctx context.Context, cfg *config.Config) error {
 	return nil
 }
 
-// newHTTPClient returns an HTTP client configured according to the insecure and debug flags.
+// newHTTPClient returns an HTTP client configured according to the insecure flag.
 // Proxy settings and custom root CAs come from the environment through
 // api.BaseTransport.
 // When insecure is true, TLS certificate verification is disabled to allow
 // connections to servers using self-signed certificates.
-// When debug is true, all requests and responses are printed to stderr.
-func newHTTPClient(insecure, debug bool) *http.Client {
+func newHTTPClient(insecure bool) *http.Client {
 	var transport http.RoundTripper = api.BaseTransport(insecure)
 	// The issuer and its endpoints are named by the API: they are reached
 	// over https only, as the API itself, unless TLS checks are off.
 	if !insecure {
 		transport = api.HTTPSOnly(transport)
-	}
-	if debug {
-		transport = &debugTransport{wrapped: transport}
 	}
 	// One CLIENT span per OIDC round trip (discovery, token refresh, device
 	// flow), so the time spent authenticating shows up in the trace.
@@ -307,78 +300,6 @@ func newHTTPClient(insecure, debug bool) *http.Client {
 		Timeout:   30 * time.Second,
 		Transport: transport,
 	}
-}
-
-// debugBodyMax is the most the --debug trace reads of a response to print it,
-// the bound the OIDC client itself puts on what it reads.
-const debugBodyMax = 1 << 20
-
-// prefixedBody is a response body whose start was read for the trace: Reader
-// gives that start back, then the rest; Closer closes the body.
-type prefixedBody struct {
-	io.Reader
-	io.Closer
-}
-
-// debugTransport is an http.RoundTripper that logs requests and responses to stderr.
-type debugTransport struct {
-	wrapped http.RoundTripper
-}
-
-func (t *debugTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	fmt.Fprintf(os.Stderr, "> %s %s%s\n", req.Method, req.URL, api.ProxyLabel(req))
-
-	resp, err := t.wrapped.RoundTrip(req)
-	if err != nil {
-		return nil, err
-	}
-
-	// One byte more than shown tells a body that is too long from one that
-	// fits exactly. What is read here is all the trace holds in memory: the
-	// caller keeps its own bound on the rest.
-	body, err := io.ReadAll(io.LimitReader(resp.Body, debugBodyMax+1))
-	if err != nil {
-		resp.Body.Close() //nolint:errcheck,gosec // G104: the read error is the one reported
-
-		return nil, fmt.Errorf("reading response: %w", err)
-	}
-
-	fmt.Fprintf(os.Stderr, "< %s\n", resp.Status)
-	if len(body) > debugBodyMax {
-		fmt.Fprintf(os.Stderr, "  (more than %d bytes, not shown)\n", debugBodyMax)
-		// The caller reads what was taken here, then the rest of the body.
-		resp.Body = &prefixedBody{Reader: io.MultiReader(bytes.NewReader(body), resp.Body), Closer: resp.Body}
-
-		return resp, nil
-	}
-	resp.Body.Close() //nolint:errcheck,gosec // G104: body already fully read, close error irrelevant
-
-	if len(body) > 0 {
-		var buf bytes.Buffer
-		if json.Indent(&buf, redactDebugBody(body), "  ", "  ") == nil {
-			fmt.Fprintf(os.Stderr, "  %s\n", buf.String())
-		} else {
-			fmt.Fprintf(os.Stderr, "  (%d bytes, binary)\n", len(body))
-		}
-	}
-
-	resp.Body = io.NopCloser(bytes.NewReader(body))
-
-	return resp, nil
-}
-
-// accessTokenField matches the access_token member of a JSON token response.
-var accessTokenField = regexp.MustCompile(`("access_token"\s*:\s*)"[^"]*"`)
-
-// clientAssertionField matches the client_assertion field of a form body.
-var clientAssertionField = regexp.MustCompile(`(client_assertion=)[^&\s]*`)
-
-// redactDebugBody hides what --debug must never print: the access token of a
-// token response and the signed assertion of a machine token request.
-func redactDebugBody(body []byte) []byte {
-	body = accessTokenField.ReplaceAll(body, []byte(`${1}"[redacted]"`))
-
-	return clientAssertionField.ReplaceAll(body, []byte("${1}[redacted]"))
 }
 
 // isOfflineToken reports whether the given JWT refresh token is a Keycloak

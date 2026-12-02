@@ -74,7 +74,7 @@ func TestDataroomChunkEncryptedSize_Refusals(t *testing.T) {
 			defer srv.Close()
 			client := New(srv.URL, "retyc-test/1.0",
 				oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}),
-				false, false, WithRetry(0, 1))
+				false, WithRetry(0, 1))
 
 			_, err := client.DataroomChunkEncryptedSize(context.Background(), "v1", 0)
 			if err == nil {

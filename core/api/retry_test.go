@@ -107,7 +107,7 @@ func (c *fakeClock) install(client *Client) {
 }
 
 func newRetryTestClient(srv *httptest.Server, opts ...Option) (*Client, *fakeClock) {
-	client := New(srv.URL, "retyc-test/1.0", staticTokenSource(), false, false, opts...)
+	client := New(srv.URL, "retyc-test/1.0", staticTokenSource(), false, opts...)
 	clock := newFakeClock()
 	clock.install(client)
 
@@ -544,7 +544,7 @@ func TestHTTPError_RateLimited(t *testing.T) {
 }
 
 func TestBackoff_DoublesUpToTheCap(t *testing.T) {
-	rt := newRetryTransport(nil, time.Minute, 20, false)
+	rt := newRetryTransport(nil, time.Minute, 20)
 	rt.jitter = func(d time.Duration) time.Duration { return d }
 	ms := time.Millisecond
 	want := []time.Duration{200 * ms, 400 * ms, 800 * ms, 1600 * ms, 3200 * ms, 5000 * ms, 5000 * ms}

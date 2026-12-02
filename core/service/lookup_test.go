@@ -234,7 +234,7 @@ func TestReplaceDataroomNodeByID_ProbeFailure(t *testing.T) {
 		}
 		sess := &DataroomSession{Identity: identity, PublicKey: identity.Recipient().String(), NameSalt: "s"}
 		client := api.New(srv.URL, "retyc-test/1.0",
-			oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "t", TokenType: "Bearer"}), false, false,
+			oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "t", TokenType: "Bearer"}), false,
 			api.WithRetry(time.Millisecond, 1))
 
 		err = ReplaceDataroomNodeByID(context.Background(), client, "dr-1", "n-1", nil, "new.txt", sess)

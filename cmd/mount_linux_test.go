@@ -386,7 +386,7 @@ func TestMount_A401StopsTheMountAtOnce(t *testing.T) {
 	watch := newAuthWatch(src)
 	// The tick never comes during the test: only a 401 can ask for a check.
 	watch.Interval = time.Hour
-	client := api.New(srv.URL, "retyc-test/1.0", src, false, false,
+	client := api.New(srv.URL, "retyc-test/1.0", src, false,
 		apiTransportWatching(watch), api.WithRetry(time.Millisecond, 1))
 
 	ctx := t.Context()

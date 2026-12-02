@@ -86,7 +86,7 @@ func seeded(entries map[string]*nodeCacheEntry) *FS {
 
 func testClient(srv *httptest.Server) *api.Client {
 	return api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false)
 }
 
 // callLog records the requests a fake API server receives. Handlers run on the

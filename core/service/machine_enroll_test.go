@@ -47,7 +47,7 @@ func newFakeEnrollAPI(t *testing.T, dir string) *fakeEnrollAPI {
 }
 
 func (f *fakeEnrollAPI) client() *api.Client {
-	return api.New(f.srv.URL, "test", nil, false, false, f.opts...)
+	return api.New(f.srv.URL, "test", nil, false, f.opts...)
 }
 
 func (f *fakeEnrollAPI) serve(w http.ResponseWriter, r *http.Request) {

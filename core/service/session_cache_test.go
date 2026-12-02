@@ -192,7 +192,7 @@ func TestResolveDataroomSession_UsesProcessCacheWhenEnabled(t *testing.T) {
 	cfg := &config.Config{}
 	client := api.New(srv.URL, "retyc-test/1.0", oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "t", TokenType: "Bearer", Expiry: time.Now().Add(time.Hour),
-	}), false, false)
+	}), false)
 	reads := 0
 	reader := func() (string, error) {
 		reads++

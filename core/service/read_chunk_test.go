@@ -70,7 +70,7 @@ func TestReadDataroomChunk_Missing(t *testing.T) {
 	defer srv.Close()
 	client := api.New(srv.URL, "retyc-test/1.0",
 		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}),
-		false, false, api.WithMissingChunkRetries(time.Millisecond))
+		false, api.WithMissingChunkRetries(time.Millisecond))
 
 	_, err := ReadDataroomChunk(context.Background(), client, "v1", 0, nil)
 	if !errors.Is(err, api.ErrChunkMissing) || !errors.Is(err, api.ErrNotFound) {
@@ -91,7 +91,7 @@ func TestReadDataroomChunk_RateLimited(t *testing.T) {
 	defer srv.Close()
 	client := api.New(srv.URL, "retyc-test/1.0",
 		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}),
-		false, false, api.WithRetry(time.Millisecond, 1))
+		false, api.WithRetry(time.Millisecond, 1))
 
 	_, err := ReadDataroomChunk(context.Background(), client, "v1", 0, nil)
 	if !errors.Is(err, api.ErrRateLimited) {

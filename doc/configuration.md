@@ -79,8 +79,7 @@ export SSL_CERT_FILE=/etc/ssl/corp/proxy-ca.pem   # or SSL_CERT_DIR, if the prox
 ```
 
 `HTTP_PROXY`, lower-case names, `http://`, `https://` and `socks5://` proxies work;
-`ALL_PROXY` does not. The CAs are **added** to the system ones. `--debug` shows the proxy
-and CAs each request uses (credentials redacted).
+`ALL_PROXY` does not. The CAs are **added** to the system ones.
 
 ### Administer the organization
 
@@ -207,7 +206,6 @@ waiting. `retyc fs webdav serve` then answers its own client `429`.
 |---------------------|---------------------------------------------------------------------------------|
 | `--config <file>`   | Read another config file                                                        |
 | `--env-file <file>` | Read `RETYC_*` variables from a file, see [Environment file](#environment-file) |
-| `--debug`, `-d`     | Print every HTTP request and response to stderr                                 |
 | `--json`            | Machine-readable output, see [JSON output](commands.md#json-output)             |
 
 ## Tracing (OpenTelemetry)
@@ -222,10 +220,9 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318 retyc fs mount --all ~/dr
 The standard `OTEL_*` variables apply (`OTEL_EXPORTER_OTLP_PROTOCOL`: `http/protobuf` or
 `grpc`, `OTEL_SDK_DISABLED`, `OTEL_SERVICE_NAME` defaulting to `retycfs`, samplers,
 headers, TLS), and `TRACEPARENT` / `TRACESTATE` parent the startup span. Spans never carry
-names, titles, bodies, headers nor error messages. `--debug` may print the endpoint and
-a malformed `OTEL_EXPORTER_OTLP_HEADERS`: keep tokens out of the endpoint, and `--debug`
-off when the headers carry one. `scripts/start-jaeger.sh` runs a local Jaeger
-(UI on `http://localhost:16686`).
+names, titles, bodies, headers nor error messages. Exporter errors are not printed: a
+bad `OTEL_*` value or a collector that is down leaves the mount running untraced.
+`scripts/start-jaeger.sh` runs a local Jaeger (UI on `http://localhost:16686`).
 
 ## Troubleshooting
 
@@ -233,7 +230,8 @@ off when the headers carry one. `scripts/start-jaeger.sh` runs a local Jaeger
   `RETYC_` prefix.
 - **`config.yaml` seems ignored**: `retyc config path` says which file was loaded, or why
   not (YAML error, unreadable path).
-- **TLS or proxy errors**: rerun with `--debug`.
+- **TLS or proxy errors**: check the variables of
+  [Behind a corporate proxy](#behind-a-corporate-proxy).
 
 ## Development builds
 

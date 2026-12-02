@@ -319,7 +319,7 @@ func readExportFile(t *testing.T, parts ...string) []byte {
 func newExportTestClient(srv *httptest.Server) *api.Client {
 	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "ryc_test", TokenType: "Bearer"})
 
-	return api.New(srv.URL, "retyc-test/1.0", ts, false, false)
+	return api.New(srv.URL, "retyc-test/1.0", ts, false)
 }
 
 func TestAdminExportAll(t *testing.T) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -174,50 +173,6 @@ func TestMachineForbiddenMessage(t *testing.T) {
 	other := &api.HTTPError{Status: http.StatusForbidden, Body: `{"detail":"nope"}`}
 	if !errors.Is(explainMachineForbidden(other), error(other)) {
 		t.Error("another 403 was rewrapped")
-	}
-}
-
-func TestDebugRedactsMachineSecrets(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		_, _ = w.Write([]byte(`{"access_token":"at-secret","token_type":"Bearer","expires_in":300}`))
-	}))
-	defer srv.Close()
-
-	r, w, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	orig := os.Stderr
-	os.Stderr = w
-	client := &http.Client{Transport: &debugTransport{wrapped: http.DefaultTransport}}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL,
-		strings.NewReader("grant_type=client_credentials&client_assertion=jwt-secret"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	resp, reqErr := client.Do(req)
-	os.Stderr = orig
-	_ = w.Close()
-	trace, _ := io.ReadAll(r)
-	if reqErr != nil {
-		t.Fatal(reqErr)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if !strings.Contains(string(body), "at-secret") {
-		t.Error("the caller no longer gets the token")
-	}
-	if strings.Contains(string(trace), "at-secret") || strings.Contains(string(trace), "jwt-secret") {
-		t.Errorf("the trace leaks a secret: %s", trace)
-	}
-	if !strings.Contains(string(trace), "[redacted]") {
-		t.Errorf("the trace has no redaction: %s", trace)
-	}
-	got := string(redactDebugBody([]byte("a=1&client_assertion=jwt-secret&b=2")))
-	if strings.Contains(got, "jwt-secret") || !strings.Contains(got, "b=2") {
-		t.Errorf("form redaction = %q", got)
 	}
 }
 

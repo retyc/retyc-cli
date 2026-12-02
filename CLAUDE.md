@@ -32,7 +32,7 @@ core/                    # module github.com/retyc/retyc-cli/core: the core, imp
   config/                # Config structs + defaults/bounds, env.go (env-only settings), envfile.go,
                          #   machine.go, TokenFileStore; no viper, no config dir
   crypto/                # AGE helpers (PQ only); cryptotest/ (weak scrypt, tests only)
-  diag/                  # where the core writes warnings, progress, --debug (stderr default)
+  diag/                  # where the core writes warnings and progress (stderr default)
   keyring/               # Linux session keyring cache of the decrypted identity
   service/               # business logic shared by commands and MCP (sessions, uploads, …),
                          #   IdentityCache (keyring by default)
@@ -137,7 +137,7 @@ behaviour must not depend on it being imported, nor the reverse.
   `config.SetEnvLogin(true)`, which `cmd/root.go` calls in `init()`; the tests of
   `config`, `auth` and `service` opt in the same way (`envlogin_test.go`,
   `tokenstore_cli_test.go`).
-- The core never writes to `os.Stderr`: warnings, progress and the `--debug` trace go
+- The core never writes to `os.Stderr`: warnings and progress go
   through `diag.Writer()` / `diag.Printf` (stderr unless an importer calls
   `diag.SetOutput`); `vfs` keeps `Options.Logf`.
 - Login token: read and written through `auth.Tokens()` only (`auth.TokenStore`). There
@@ -199,8 +199,7 @@ stdout = results only, stderr = everything else (prompts, progress, warnings).
 - `InitTLSRoots()` runs in `rootCmd.PersistentPreRunE`, skipped by `annotationOffline`
   commands. **Never add a `PersistentPreRun(E)` to a subcommand or group** (cobra would
   run it instead of the root's).
-- `--debug` prints every request and response body to stderr; proxy credentials are
-  redacted.
+- No `--debug` flag, nor any trace of requests and responses: removed for good.
 - Rate limit (`core/api/retry.go`): 429 is replayed (ingress limit, safe for every
   method) with a per-client `throttleGate`, bounded by `api.retry.max_wait` /
   `max_attempts`, then `*api.RateLimitError`. Request bodies must be rebuildable

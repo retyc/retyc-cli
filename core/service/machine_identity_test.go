@@ -196,7 +196,7 @@ func TestMachineIdentitiesInParallel(t *testing.T) {
 
 			cfg := machineConfig(t, fmt.Sprintf("client-%d", i), srv.URL+"/token", tenant.key)
 			src := auth.NewMachineTokenSource(cfg.Machine, srv.Client())
-			client := api.New(srv.URL, "retyc-test/1.0", src, false, false)
+			client := api.New(srv.URL, "retyc-test/1.0", src, false)
 			ctx := context.Background()
 
 			var wg sync.WaitGroup

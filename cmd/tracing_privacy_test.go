@@ -75,7 +75,7 @@ func TestNewHTTPClient_TracesRoundTrips(t *testing.T) {
 
 	req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost,
 		srv.URL+"/realms/"+sentinel+"/protocol/openid-connect/token", strings.NewReader(sentinel))
-	resp, err := newHTTPClient(false, false).Do(req)
+	resp, err := newHTTPClient(false).Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,7 +19,7 @@ func TestNewServesDatarooms(t *testing.T) {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	t.Cleanup(apiSrv.Close)
-	client := api.New(apiSrv.URL, "retyc-test/1.0", nil, false, false)
+	client := api.New(apiSrv.URL, "retyc-test/1.0", nil, false)
 	var logged []string
 	srv := New(client, Options{
 		VFS: vfs.Options{ListDatarooms: func(context.Context) ([]vfs.Dataroom, error) {

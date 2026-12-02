@@ -183,7 +183,7 @@ func newReadFSOf(t *testing.T, plain [][]byte, opts vfs.Options) (*webdavFS, *ch
 		AccessToken: "test-token",
 		TokenType:   "Bearer",
 		Expiry:      time.Now().Add(time.Hour),
-	}), false, false, api.WithMissingChunkRetries()) // a 404 fails at once
+	}), false, api.WithMissingChunkRetries()) // a 404 fails at once
 	fs := newTestFS(client, opts)
 	fs.tree.SeedDatarooms([]vfs.Dataroom{{ID: "dr1", Title: "DR"}})
 	fs.tree.SeedSession("dr1", &service.DataroomSession{Identity: identity})

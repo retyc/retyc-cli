@@ -190,8 +190,7 @@ func TestClearOTelEnv_UnsetsVariables(t *testing.T) {
 
 // The exporters parse OTEL_EXPORTER_OTLP_* when they are built and log a
 // malformed header through the OTel global logger, so the discard logger
-// must be installed before the exporter, or a token could reach stderr
-// without --debug.
+// must be installed before the exporter, or a token could reach stderr.
 func TestInit_SilencesTheSDKLoggerBeforeBuildingTheExporter(t *testing.T) {
 	clearOTelEnv(t)
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")

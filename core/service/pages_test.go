@@ -182,7 +182,7 @@ func TestListNodesByIDWithSession_Paginated(t *testing.T) {
 	}))
 	defer srv.Close()
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false)
 
 	nodes, err := ListNodesByIDWithSession(context.Background(), client, "dr1", nil,
 		&DataroomSession{Identity: sessKey, PublicKey: pub})

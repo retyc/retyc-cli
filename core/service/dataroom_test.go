@@ -289,7 +289,7 @@ func TestGetDataroomSessionWithIdentity_SkipsUserKey(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false)
 
 	sess, err := GetDataroomSessionWithIdentity(context.Background(), client, "dr1", userKey)
 	if err != nil {
@@ -367,7 +367,7 @@ func TestResolvePath_TagsSpanWithNodeID(t *testing.T) {
 	}))
 	defer srv.Close()
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "t", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "t", TokenType: "Bearer"}), false)
 
 	ctx, span := otel.Tracer("test").Start(context.Background(), "parent")
 	id, err := resolvePath(ctx, client, "dr1", "/SENTINEL.pdf", identity)

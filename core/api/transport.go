@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // Standard OpenSSL environment variables for a custom trust store. Go honours
@@ -27,43 +25,33 @@ var tlsRoots *x509.CertPool
 
 // InitTLSRoots loads the root CAs named by SSL_CERT_FILE and SSL_CERT_DIR and
 // adds them to the platform trust store rather than replacing it, so a
-// corporate CA can be trusted without losing the public ones. It returns a
-// human-readable description of where the roots came from, for --debug.
+// corporate CA can be trusted without losing the public ones.
 //
 // Loading once at startup makes an unreadable or invalid bundle fail
 // immediately instead of in the middle of a transfer.
-func InitTLSRoots() (string, error) {
+func InitTLSRoots() error {
 	certFile := os.Getenv(certFileEnv)
 	certDirs := os.Getenv(certDirEnv)
 
 	if certFile == "" && certDirs == "" {
 		tlsRoots = nil
 
-		return "system", nil
+		return nil
 	}
 
 	system, err := platformRoots(x509.SystemCertPool)
 	if err != nil {
-		return "", fmt.Errorf("loading system certificate pool: %w", err)
+		return fmt.Errorf("loading system certificate pool: %w", err)
 	}
 
 	pool, err := loadRootCAs(system, certFile, certDirs)
 	if err != nil {
-		return "", err
+		return err
 	}
 
 	tlsRoots = pool
 
-	sources := []string{"system"}
-	if certFile != "" {
-		sources = append(sources, certFileEnv+"="+certFile)
-	}
-
-	if certDirs != "" {
-		sources = append(sources, certDirEnv+"="+certDirs)
-	}
-
-	return strings.Join(sources, " + "), nil
+	return nil
 }
 
 // platformRoots loads the platform trust store as if SSL_CERT_FILE and
@@ -153,27 +141,6 @@ func loadRootCAs(base *x509.CertPool, certFile, certDirs string) (*x509.CertPool
 	}
 
 	return pool, nil
-}
-
-// ProxyLabel describes the proxy a request goes through, for --debug output.
-// It returns an empty string when the request does not go through a proxy.
-func ProxyLabel(req *http.Request) string {
-	proxyURL, err := http.ProxyFromEnvironment(req)
-	if err != nil {
-		return ""
-	}
-
-	return proxyLabel(proxyURL)
-}
-
-// proxyLabel formats a proxy URL with its credentials redacted, so --debug
-// output stays safe to paste into a bug report.
-func proxyLabel(proxyURL *url.URL) string {
-	if proxyURL == nil {
-		return ""
-	}
-
-	return " (via proxy " + proxyURL.Redacted() + ")"
 }
 
 // BaseTransport returns the transport shared by every HTTP client of the CLI:

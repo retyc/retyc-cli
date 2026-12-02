@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"os"
 	"time"
 
 	"github.com/retyc/retyc-cli/core/config"
@@ -20,9 +19,8 @@ import (
 // still use it.
 //
 // A Redis that does not answer, or is too old, is an error here, before
-// anything is mounted or bound. Neither the error nor the --debug line holds
-// the URL, which carries the password. The tree closes the store it is given
-// (vfs.FS.Close).
+// anything is mounted or bound. The error never holds the URL, which carries
+// the password. The tree closes the store it is given (vfs.FS.Close).
 func newMetaStore(ctx context.Context, cfg *config.Config, maxStale time.Duration) (metastore.MetaStore, error) {
 	if cfg.Cache.Store != config.CacheStoreRedis {
 		return nil, nil
@@ -36,10 +34,6 @@ func newMetaStore(ctx context.Context, cfg *config.Config, maxStale time.Duratio
 	})
 	if err != nil {
 		return nil, fmt.Errorf("cache.store redis: %w", err)
-	}
-	if debug {
-		fmt.Fprintf(os.Stderr, "cache store: redis (high confidentiality: %t)\n",
-			cfg.Cache.Redis.HighConfidentiality)
 	}
 
 	return store, nil

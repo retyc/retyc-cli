@@ -308,7 +308,7 @@ func registerAuthTools(srv *server.MCPServer) {
 			if err != nil {
 				return toolErr(fmt.Errorf("loading config: %w", err))
 			}
-			result, err := service.LoginStart(ctx, cfg.API.BaseURL, newHTTPClient(insecure, debug))
+			result, err := service.LoginStart(ctx, cfg.API.BaseURL, newHTTPClient(insecure))
 			if err != nil {
 				return toolErr(err)
 			}
@@ -355,7 +355,7 @@ func registerAuthTools(srv *server.MCPServer) {
 			if err != nil {
 				return toolErr(fmt.Errorf("loading config: %w", err))
 			}
-			result, err := service.LoginPoll(ctx, cfg.API.BaseURL, deviceCode, newHTTPClient(insecure, debug))
+			result, err := service.LoginPoll(ctx, cfg.API.BaseURL, deviceCode, newHTTPClient(insecure))
 			if err != nil {
 				return toolErr(err)
 			}
@@ -392,7 +392,7 @@ func registerAuthTools(srv *server.MCPServer) {
 			if err != nil {
 				return toolErr(fmt.Errorf("loading config: %w", err))
 			}
-			warnings, err := service.Logout(ctx, cfg.API.BaseURL, newHTTPClient(insecure, debug))
+			warnings, err := service.Logout(ctx, cfg.API.BaseURL, newHTTPClient(insecure))
 			if err != nil {
 				return toolErr(err)
 			}

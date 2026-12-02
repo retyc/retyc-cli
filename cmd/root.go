@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"runtime"
-	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -23,7 +22,6 @@ import (
 
 var (
 	cfgFile string
-	debug   bool
 
 	// envFileFlag is --env-file; RETYC_ENV_FILE applies when it is empty.
 	envFileFlag string
@@ -45,7 +43,7 @@ var (
 	// configFileErr is why a config file exists but was not loaded (unreadable
 	// --config path, YAML syntax error). It stays nil when there is simply no
 	// config file, which is the normal case. Commands still run on defaults
-	// and environment; `config path` and --debug report it.
+	// and environment; `config path` reports it.
 	configFileErr error //nolint:errname // a load outcome, not a sentinel
 )
 
@@ -89,13 +87,8 @@ var rootCmd = &cobra.Command{
 			return envFileErr
 		}
 
-		source, err := api.InitTLSRoots()
-		if err != nil {
+		if err := api.InitTLSRoots(); err != nil {
 			return fmt.Errorf("loading root CAs: %w", err)
-		}
-
-		if debug {
-			fmt.Fprintln(os.Stderr, "TLS roots:", source)
 		}
 
 		applyServiceConfig()
@@ -210,8 +203,6 @@ func init() {
 	rootCmd.PersistentFlags().StringVar(&envFileFlag, "env-file", "",
 		"file of RETYC_* variables (NAME=value lines), applied unless already set in the\n"+
 			"environment; must be mode 0600 (default: $"+config.EnvFileName+")")
-	rootCmd.PersistentFlags().BoolVarP(&debug, "debug", "d", false,
-		"print every HTTP request and raw response to stderr")
 	rootCmd.PersistentFlags().BoolVar(&jsonOutput, "json", false,
 		"print results as JSON on stdout (errors as JSON on stderr)")
 }
@@ -238,20 +229,8 @@ func applyServiceConfig() {
 // loadEnvFile applies the environment file designated by --env-file or
 // RETYC_ENV_FILE. The outcome is kept for PersistentPreRunE, which decides
 // whether a failure stops the command: cobra.OnInitialize cannot return one.
-//
-// --debug names the file and the variables, never a value.
 func loadEnvFile() {
 	envFileLoaded, envFileErr = config.LoadEnvFile(envFileFlag)
-	if !debug || envFileLoaded == nil {
-		return
-	}
-	fmt.Fprintln(os.Stderr, "Using environment file:", envFileLoaded.Path)
-	if len(envFileLoaded.Applied) > 0 {
-		fmt.Fprintln(os.Stderr, "  applied:", strings.Join(envFileLoaded.Applied, " "))
-	}
-	if len(envFileLoaded.Kept) > 0 {
-		fmt.Fprintln(os.Stderr, "  already in the environment, kept:", strings.Join(envFileLoaded.Kept, " "))
-	}
 }
 
 // initConfig reads the configuration file and environment variables.
@@ -277,16 +256,10 @@ func initConfig() {
 	switch err := viper.ReadInConfig(); {
 	case err == nil:
 		configFileLoaded = viper.ConfigFileUsed()
-		if debug {
-			fmt.Fprintln(os.Stderr, "Using config file:", configFileLoaded)
-		}
 	case errors.As(err, &notFound):
 		// No config file in the search path: defaults and environment apply.
 	default:
 		configFileErr = err
-		if debug {
-			fmt.Fprintln(os.Stderr, "Config file not loaded:", err)
-		}
 	}
 
 	setInsecureFromConfig()

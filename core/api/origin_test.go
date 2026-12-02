@@ -91,13 +91,13 @@ func TestOriginOf(t *testing.T) {
 func TestClient_RefusesPlainHTTP(t *testing.T) {
 	var dst map[string]any
 
-	c := New("http://api.example.test", "retyc-test/1.0", staticTokenSource(), false, false)
+	c := New("http://api.example.test", "retyc-test/1.0", staticTokenSource(), false)
 	if err := c.Get(t.Context(), "/thing", &dst); !errors.Is(err, ErrPlainHTTP) {
 		t.Fatalf("Get() over http error = %v, want ErrPlainHTTP", err)
 	}
 
 	// With insecure, the request is attempted: the error is the network's.
-	c = New("http://api.example.test", "retyc-test/1.0", staticTokenSource(), true, false)
+	c = New("http://api.example.test", "retyc-test/1.0", staticTokenSource(), true)
 	if err := c.Get(t.Context(), "/thing", &dst); err == nil || errors.Is(err, ErrPlainHTTP) {
 		t.Fatalf("Get() over http with insecure error = %v, want a network error", err)
 	}

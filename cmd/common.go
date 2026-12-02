@@ -94,7 +94,7 @@ func mustGetToken(ctx context.Context, cfg *config.Config) (oauth2.TokenSource, 
 		}
 	}
 
-	httpClient := newHTTPClient(insecure, debug)
+	httpClient := newHTTPClient(insecure)
 
 	oidcCfg, err := api.FetchOIDCConfig(ctx, cfg.API.BaseURL, httpClient)
 	if err != nil {
@@ -139,7 +139,7 @@ func machineTokenSource(m *config.Machine) (*config.MachineIdentity, oauth2.Toke
 			return nil, nil, err
 		}
 		machineSource.id = id
-		machineSource.src = auth.NewMachineTokenSource(id, newHTTPClient(insecure, debug))
+		machineSource.src = auth.NewMachineTokenSource(id, newHTTPClient(insecure))
 	}
 
 	return machineSource.id, machineSource.src, nil
@@ -172,7 +172,7 @@ func newAPIClient(ctx context.Context) (*config.Config, *api.Client, error) {
 		return nil, nil, err
 	}
 
-	return cfg, api.New(cfg.API.BaseURL, cliUserAgent(), tok, insecure, debug,
+	return cfg, api.New(cfg.API.BaseURL, cliUserAgent(), tok, insecure,
 		apiRetry(cfg), api.WithUnsafeWrite(cfg.API.UnsafeWrite)), nil
 }
 

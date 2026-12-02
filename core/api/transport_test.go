@@ -10,7 +10,6 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -281,13 +280,8 @@ func TestInitTLSRoots_TrustsCertFile(t *testing.T) {
 	t.Setenv(certDirEnv, "")
 	t.Cleanup(func() { tlsRoots = nil })
 
-	source, err := InitTLSRoots()
-	if err != nil {
+	if err := InitTLSRoots(); err != nil {
 		t.Fatalf("InitTLSRoots() error = %v", err)
-	}
-
-	if !strings.Contains(source, certFileEnv) {
-		t.Errorf("source = %q, want it to mention %s", source, certFileEnv)
 	}
 
 	roots := BaseTransport(false).TLSClientConfig.RootCAs
@@ -301,23 +295,18 @@ func TestInitTLSRoots_InvalidBundleFails(t *testing.T) {
 	t.Setenv(certDirEnv, "")
 	t.Cleanup(func() { tlsRoots = nil })
 
-	if _, err := InitTLSRoots(); err == nil {
+	if err := InitTLSRoots(); err == nil {
 		t.Fatal("InitTLSRoots() error = nil, want an error for an unreadable bundle")
 	}
 }
 
-func TestInitTLSRoots_NoEnvReportsSystemSource(t *testing.T) {
+func TestInitTLSRoots_NoEnvUsesSystemPool(t *testing.T) {
 	t.Setenv(certFileEnv, "")
 	t.Setenv(certDirEnv, "")
 	t.Cleanup(func() { tlsRoots = nil })
 
-	source, err := InitTLSRoots()
-	if err != nil {
+	if err := InitTLSRoots(); err != nil {
 		t.Fatalf("InitTLSRoots() error = %v", err)
-	}
-
-	if source != "system" {
-		t.Errorf("source = %q, want \"system\"", source)
 	}
 
 	if tlsRoots != nil {
@@ -347,7 +336,7 @@ func TestBaseTransport_Insecure(t *testing.T) {
 }
 
 func TestNew_TransportUsesEnvironmentProxyAndRoots(t *testing.T) {
-	client := New("https://example.test", "retyc-test/1.0", staticTokenSource(), false, false)
+	client := New("https://example.test", "retyc-test/1.0", staticTokenSource(), false)
 
 	// The retry transport is outermost; the chain under test starts below it.
 	ua, ok := client.retry.base.(*UserAgentTransport)
@@ -471,7 +460,7 @@ func TestInitTLSRoots_KeepsSystemRootsWhenBothVariablesAreSet(t *testing.T) {
 	t.Setenv(certDirEnv, dir)
 	t.Cleanup(func() { tlsRoots = nil })
 
-	if _, err := InitTLSRoots(); err != nil {
+	if err := InitTLSRoots(); err != nil {
 		t.Fatalf("InitTLSRoots() error = %v", err)
 	}
 
@@ -505,29 +494,6 @@ func TestInitTLSRoots_KeepsSystemRootsWhenBothVariablesAreSet(t *testing.T) {
 	}
 }
 
-func TestProxyLabel_RedactsCredentials(t *testing.T) {
-	proxyURL, err := url.Parse("http://alice:s3cr3t@proxy.corp:3128")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	label := proxyLabel(proxyURL)
-
-	if !strings.Contains(label, "proxy.corp:3128") {
-		t.Errorf("label = %q, want it to name the proxy host", label)
-	}
-
-	if strings.Contains(label, "s3cr3t") {
-		t.Errorf("label = %q, leaks the proxy password", label)
-	}
-}
-
-func TestProxyLabel_NoProxy(t *testing.T) {
-	if label := proxyLabel(nil); label != "" {
-		t.Errorf("proxyLabel(nil) = %q, want an empty string", label)
-	}
-}
-
 func TestNew_TransportUsesLoadedRoots(t *testing.T) {
 	ca := newTestCA(t, "api-client-roots")
 
@@ -541,7 +507,7 @@ func TestNew_TransportUsesLoadedRoots(t *testing.T) {
 
 	t.Cleanup(func() { tlsRoots = previous })
 
-	client := New("https://example.test", "retyc-test/1.0", staticTokenSource(), false, false)
+	client := New("https://example.test", "retyc-test/1.0", staticTokenSource(), false)
 
 	// The retry transport is outermost; the chain under test starts below it.
 	ua, ok := client.retry.base.(*UserAgentTransport)

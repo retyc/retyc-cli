@@ -65,7 +65,7 @@ func TestWithBaseTransport_CarriesEveryLayer(t *testing.T) {
 
 func TestWithBaseTransport_NilKeepsDefault(t *testing.T) {
 	for _, opts := range [][]Option{nil, {WithBaseTransport(nil)}} {
-		client := New("https://example.invalid", "retyc-test/1.0", nil, false, false, opts...)
+		client := New("https://example.invalid", "retyc-test/1.0", nil, false, opts...)
 		// Anonymous client: the User-Agent layer sits right on the base.
 		ua, ok := client.retry.base.(*UserAgentTransport)
 		if !ok {

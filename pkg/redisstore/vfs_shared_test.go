@@ -291,7 +291,7 @@ func newSharedRedis(t *testing.T, a *treeAPI) *sharedRedis {
 	srv := httptest.NewServer(a)
 	t.Cleanup(srv.Close)
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false)
 	s.instanceWith = func(high bool, opts vfs.Options) *vfs.FS {
 		t.Helper()
 		const ttl = 30 * time.Second

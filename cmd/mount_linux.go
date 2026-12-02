@@ -168,12 +168,9 @@ func kernelNegativeTimeout(negativeTTL time.Duration) time.Duration {
 // runMount mounts the target and serves it until it is unmounted.
 func runMount(cmd *cobra.Command, target mountTarget) (retErr error) {
 	// The mount is the only command that traces. Tracing is decided by the
-	// environment only; a bad OTEL_* value is reported under --debug and the
-	// mount runs untraced. Shutdown flushes the spans once it is unmounted.
-	tel, err := otelexport.Init(cmd.Context(), otelexport.Options{Version: Version, Debug: debug})
-	if err != nil && debug {
-		fmt.Fprintln(os.Stderr, "Tracing disabled:", err)
-	}
+	// environment only; with a bad OTEL_* value the mount runs untraced.
+	// Shutdown flushes the spans once it is unmounted.
+	tel, _ := otelexport.Init(cmd.Context(), otelexport.Options{Version: Version})
 	defer tel.Shutdown(context.Background())
 
 	// The init span covers everything before the mount is in place, and is
@@ -217,7 +214,7 @@ func runMount(cmd *cobra.Command, target mountTarget) (retErr error) {
 	// operation of the mount that meets one does not wait for the next tick
 	// of the keepalive to stop a mount whose login is gone.
 	watch := newAuthWatch(tokSrc)
-	client := api.New(cfg.API.BaseURL, cliUserAgent(), tokSrc, insecure, debug,
+	client := api.New(cfg.API.BaseURL, cliUserAgent(), tokSrc, insecure,
 		apiTransportWatching(watch), apiRetry(cfg), api.WithUnsafeWrite(cfg.API.UnsafeWrite))
 
 	// Auth, API reachability, then the key (environment, keyring or prompt):
