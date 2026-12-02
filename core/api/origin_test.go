@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -82,5 +83,66 @@ func TestOriginOf(t *testing.T) {
 	}
 	if got := baseOrigin("::not a url"); got != "" {
 		t.Errorf("baseOrigin of an invalid URL = %q, want empty", got)
+	}
+}
+
+// A base URL in plain http is refused before anything is sent, unless it is
+// this machine or TLS checks are off (--insecure, development builds).
+func TestClient_RefusesPlainHTTP(t *testing.T) {
+	var dst map[string]any
+
+	c := New("http://api.example.test", "retyc-test/1.0", staticTokenSource(), false, false)
+	if err := c.Get(t.Context(), "/thing", &dst); !errors.Is(err, ErrPlainHTTP) {
+		t.Fatalf("Get() over http error = %v, want ErrPlainHTTP", err)
+	}
+
+	// With insecure, the request is attempted: the error is the network's.
+	c = New("http://api.example.test", "retyc-test/1.0", staticTokenSource(), true, false)
+	if err := c.Get(t.Context(), "/thing", &dst); err == nil || errors.Is(err, ErrPlainHTTP) {
+		t.Fatalf("Get() over http with insecure error = %v, want a network error", err)
+	}
+}
+
+func TestIsLoopbackHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"localhost": true, "LOCALHOST": false, "Localhost": false, "127.0.0.1": true, "127.8.9.1": true, "::1": true,
+		"api.example.com": false, "10.0.0.1": false, "localhost.example.com": false, "": false,
+	} {
+		if got := isLoopbackHost(host); got != want {
+			t.Errorf("isLoopbackHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}
+
+// The hosts allowed over plain http are exactly those a proxy of the
+// environment never sees: an exception that went through a proxy would leave
+// this machine in the clear.
+func TestIsLoopbackHost_NeverProxied(t *testing.T) {
+	t.Setenv("HTTP_PROXY", "http://proxy.example:3128")
+	t.Setenv("NO_PROXY", "")
+
+	proxyOf := func(host string) (*http.Request, *url.URL) {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+host+"/token", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proxy, err := http.ProxyFromEnvironment(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return req, proxy
+	}
+	// net/http reads the proxy settings once per process: when an earlier
+	// test made it read them, the variables above come too late.
+	if _, proxy := proxyOf("api.example.com"); proxy == nil {
+		t.Skip("proxy settings already read by this process")
+	}
+
+	for _, host := range []string{"localhost", "LOCALHOST", "Localhost", "127.0.0.1", "[::1]"} {
+		req, proxy := proxyOf(host)
+		if isLoopbackHost(req.URL.Hostname()) && proxy != nil {
+			t.Errorf("%s is allowed over plain http but goes through the proxy %s", host, proxy)
+		}
 	}
 }

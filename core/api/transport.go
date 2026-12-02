@@ -3,7 +3,9 @@ package api
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -190,4 +192,49 @@ func BaseTransport(insecure bool) *http.Transport {
 		},
 		ForceAttemptHTTP2: true,
 	}
+}
+
+// ErrPlainHTTP is returned for a request that would leave this machine over
+// plain http: the token, or the refresh token of a login, would travel in the
+// clear.
+var ErrPlainHTTP = errors.New("refusing to send a request over plain http")
+
+// HTTPSOnly wraps rt so that it only sends https requests, and http ones to
+// this machine (localhost or a loopback address). It covers the base URL of
+// the API as much as what the API points to: a redirect, the OIDC issuer and
+// its endpoints. The CLI leaves it out with --insecure, a flag of development
+// builds.
+func HTTPSOnly(rt http.RoundTripper) http.RoundTripper {
+	return &httpsOnlyTransport{base: rt}
+}
+
+type httpsOnlyTransport struct {
+	base http.RoundTripper
+}
+
+func (t *httpsOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != "https" && !isLoopbackHost(req.URL.Hostname()) {
+		// A RoundTripper closes the body of a request it does not send.
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+
+		return nil, fmt.Errorf("%w to %s: use an https URL (http is accepted for localhost only)",
+			ErrPlainHTTP, req.URL.Host)
+	}
+
+	return t.base.RoundTrip(req)
+}
+
+// isLoopbackHost reports whether host, without port, is this machine, for a
+// request that stays on it: "localhost" in lower case only, the one spelling
+// http.ProxyFromEnvironment never sends to a proxy. Any other case would go,
+// in the clear, through the proxy of the environment.
+func isLoopbackHost(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+
+	return ip != nil && ip.IsLoopback()
 }

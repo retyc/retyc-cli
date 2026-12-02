@@ -120,9 +120,16 @@ func New(baseURL, userAgent string, tokSource oauth2.TokenSource, insecure, debu
 		opt(&o)
 	}
 
-	base := o.baseTransport
-	if base == nil {
+	// A transport given by the importer is used as it is; the CLI's own only
+	// leaves this machine over https, unless TLS checks are off altogether.
+	var base http.RoundTripper
+	switch {
+	case o.baseTransport != nil:
+		base = o.baseTransport
+	case insecure:
 		base = defaultBaseTransport(insecure)
+	default:
+		base = HTTPSOnly(defaultBaseTransport(insecure))
 	}
 
 	// A nil tokSource is an anonymous client (machine enrollment): no

@@ -365,9 +365,14 @@ func TestNew_TransportUsesEnvironmentProxyAndRoots(t *testing.T) {
 		t.Fatalf("originTransport.auth = %T, want *oauth2.Transport", origin.auth)
 	}
 
-	inner, ok := oauthTransport.Base.(*http.Transport)
+	httpsOnly, ok := oauthTransport.Base.(*httpsOnlyTransport)
 	if !ok {
-		t.Fatalf("oauth2.Transport.Base = %T, want *http.Transport", oauthTransport.Base)
+		t.Fatalf("oauth2.Transport.Base = %T, want *httpsOnlyTransport", oauthTransport.Base)
+	}
+
+	inner, ok := httpsOnly.base.(*http.Transport)
+	if !ok {
+		t.Fatalf("httpsOnlyTransport.base = %T, want *http.Transport", httpsOnly.base)
 	}
 
 	if inner.Proxy == nil {
@@ -554,9 +559,14 @@ func TestNew_TransportUsesLoadedRoots(t *testing.T) {
 		t.Fatalf("originTransport.auth = %T, want *oauth2.Transport", origin.auth)
 	}
 
-	inner, ok := oauthTransport.Base.(*http.Transport)
+	httpsOnly, ok := oauthTransport.Base.(*httpsOnlyTransport)
 	if !ok {
-		t.Fatalf("oauth2.Transport.Base = %T, want *http.Transport", oauthTransport.Base)
+		t.Fatalf("oauth2.Transport.Base = %T, want *httpsOnlyTransport", oauthTransport.Base)
+	}
+
+	inner, ok := httpsOnly.base.(*http.Transport)
+	if !ok {
+		t.Fatalf("httpsOnlyTransport.base = %T, want *http.Transport", httpsOnly.base)
 	}
 
 	if !trusts(inner.TLSClientConfig.RootCAs, ca.Leaf) {
