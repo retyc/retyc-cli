@@ -66,7 +66,8 @@ RestartPreventExitStatus = 77 78
 - One `NAME=value` per line (`export` accepted, `#` comments). Quotes are optional and
   nothing is expanded (`$HOME` stays `$HOME`).
 - `RETYC_*` names only (not `RETYC_ENV_FILE` itself); `HTTPS_PROXY` and the like are refused.
-- The real environment wins, even with an empty value.
+- The real environment wins, even with an empty value; `retyc config path` names the
+  variables it kept (`env_file_kept` with `--json`).
 - On Linux and macOS the file must be mode `0600`. A missing, too open or malformed file
   stops the command with exit code `78`; the message never quotes the line.
 

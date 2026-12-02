@@ -53,9 +53,9 @@ var configPathCmd = &cobra.Command{
 		}
 
 		envFile, envErr := "", ""
-		var envVars []string
+		var envVars, envKept []string
 		if envFileLoaded != nil {
-			envFile, envVars = envFileLoaded.Path, envFileLoaded.Applied
+			envFile, envVars, envKept = envFileLoaded.Path, envFileLoaded.Applied, envFileLoaded.Kept
 		}
 		if envFileErr != nil {
 			envErr = envFileErr.Error()
@@ -64,7 +64,7 @@ var configPathCmd = &cobra.Command{
 		if jsonOutput {
 			return printJSON(configPathJSON{
 				ConfigDir: dir, ConfigFile: configFile, ConfigFileError: configErr, TokenFile: tokenFile,
-				EnvFile: envFile, EnvFileVariables: envVars, EnvFileError: envErr,
+				EnvFile: envFile, EnvFileVariables: envVars, EnvFileKept: envKept, EnvFileError: envErr,
 			})
 		}
 
@@ -86,6 +86,9 @@ var configPathCmd = &cobra.Command{
 		fmt.Fprintf(w, "config file\t%s\n", configFile)
 		fmt.Fprintf(w, "token file\t%s\n", tokenFile)
 		fmt.Fprintf(w, "env file\t%s\n", envFile)
+		if len(envKept) > 0 {
+			fmt.Fprintf(w, "env file, kept\t%s (already in the environment)\n", strings.Join(envKept, " "))
+		}
 
 		return w.Flush()
 	},

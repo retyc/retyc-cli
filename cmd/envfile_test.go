@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/spf13/viper"
@@ -124,5 +126,40 @@ func TestEnvFile_UnloadableFileIsFatal(t *testing.T) {
 	}
 	if config.Token() != "" {
 		t.Error("a world-readable file was applied")
+	}
+}
+
+// `config path` names the variables of the file the environment already set,
+// in JSON and in text, never their value.
+func TestEnvFile_ConfigPathReportsKeptVariables(t *testing.T) {
+	isolateConfig(t)
+	t.Cleanup(func() { jsonOutput = false })
+	path := writeTestEnvFile(t, "RETYC_TOKEN=from-file\nRETYC_KEY_PASSPHRASE=file-secret\n")
+	t.Setenv(config.EnvKeyPassphraseName, "env-secret")
+
+	out := captureStream(t, &os.Stdout, func() {
+		if err := run(context.Background(), []string{"--env-file", path, "--json", "config", "path"}); err != nil {
+			t.Errorf("run(--json) error = %v", err)
+		}
+	})
+	var got configPathJSON
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
+	}
+	if len(got.EnvFileKept) != 1 || got.EnvFileKept[0] != config.EnvKeyPassphraseName {
+		t.Errorf("env_file_kept = %v, want [%s]", got.EnvFileKept, config.EnvKeyPassphraseName)
+	}
+
+	jsonOutput = false
+	out = captureStream(t, &os.Stdout, func() {
+		if err := run(context.Background(), []string{"--env-file", path, "config", "path"}); err != nil {
+			t.Errorf("run() error = %v", err)
+		}
+	})
+	if !strings.Contains(out, "kept") || !strings.Contains(out, config.EnvKeyPassphraseName) {
+		t.Errorf("config path = %q, want the kept variable named", out)
+	}
+	if strings.Contains(out, "secret") {
+		t.Errorf("config path leaks a value: %q", out)
 	}
 }

@@ -129,7 +129,9 @@ func newItemsJSON[T any](items []T) itemsJSON[T] {
 // configPathJSON is the JSON shape of `retyc config path`. ConfigFileError
 // explains why a config file exists but was not loaded. EnvFile is the
 // environment file whose variables were applied, EnvFileVariables their names
-// (never a value), EnvFileError why a designated file was not loaded.
+// (never a value), EnvFileKept the names it carries that the environment
+// already set (the environment wins), EnvFileError why a designated file was
+// not loaded.
 type configPathJSON struct {
 	ConfigDir        string   `json:"config_dir"`
 	ConfigFile       string   `json:"config_file"`
@@ -137,6 +139,7 @@ type configPathJSON struct {
 	TokenFile        string   `json:"token_file"`
 	EnvFile          string   `json:"env_file"`
 	EnvFileVariables []string `json:"env_file_variables,omitempty"`
+	EnvFileKept      []string `json:"env_file_kept,omitempty"`
 	EnvFileError     string   `json:"env_file_error,omitempty"`
 }
 
