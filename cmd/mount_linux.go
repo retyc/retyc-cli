@@ -165,12 +165,27 @@ func kernelNegativeTimeout(negativeTTL time.Duration) time.Duration {
 	return negativeTTL
 }
 
+// tracingDisabled is the warning of a mount that runs untraced because its
+// OTEL_* settings are unusable. Only an unsupported protocol is quoted: the
+// other errors come from the exporter and may quote OTEL_EXPORTER_OTLP_HEADERS,
+// which can carry a token.
+func tracingDisabled(err error) string {
+	if errors.Is(err, otelexport.ErrUnsupportedProtocol) {
+		return "tracing disabled: " + err.Error()
+	}
+
+	return "tracing disabled: the OTEL_* settings could not build an exporter"
+}
+
 // runMount mounts the target and serves it until it is unmounted.
 func runMount(cmd *cobra.Command, target mountTarget) (retErr error) {
 	// The mount is the only command that traces. Tracing is decided by the
 	// environment only; with a bad OTEL_* value the mount runs untraced.
 	// Shutdown flushes the spans once it is unmounted.
-	tel, _ := otelexport.Init(cmd.Context(), otelexport.Options{Version: Version})
+	tel, err := otelexport.Init(cmd.Context(), otelexport.Options{Version: Version})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "warning:", tracingDisabled(err))
+	}
 	defer tel.Shutdown(context.Background())
 
 	// The init span covers everything before the mount is in place, and is

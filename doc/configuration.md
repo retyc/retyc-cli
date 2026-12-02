@@ -221,8 +221,9 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318 retyc fs mount --all ~/dr
 The standard `OTEL_*` variables apply (`OTEL_EXPORTER_OTLP_PROTOCOL`: `http/protobuf` or
 `grpc`, `OTEL_SDK_DISABLED`, `OTEL_SERVICE_NAME` defaulting to `retycfs`, samplers,
 headers, TLS), and `TRACEPARENT` / `TRACESTATE` parent the startup span. Spans never carry
-names, titles, bodies, headers nor error messages. Exporter errors are not printed: a
-bad `OTEL_*` value or a collector that is down leaves the mount running untraced.
+names, titles, bodies, headers nor error messages. An `OTEL_*` value that builds no
+exporter leaves the mount running untraced, with a warning (it quotes an unsupported
+protocol, never a header); a collector that is down is not reported.
 `scripts/start-jaeger.sh` runs a local Jaeger (UI on `http://localhost:16686`).
 
 ## Troubleshooting

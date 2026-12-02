@@ -2,6 +2,7 @@ package otelexport
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -93,8 +94,8 @@ func TestNewExporter_Protocols(t *testing.T) {
 		}
 		_ = exp.Shutdown(ctx)
 	}
-	if _, _, err := newExporter(ctx, "http/json"); err == nil {
-		t.Error("http/json: expected an error")
+	if _, _, err := newExporter(ctx, "http/json"); !errors.Is(err, ErrUnsupportedProtocol) {
+		t.Errorf("http/json: error = %v, want ErrUnsupportedProtocol", err)
 	}
 }
 
