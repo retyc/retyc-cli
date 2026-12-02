@@ -272,12 +272,35 @@ func buildDataroomSession(dr *api.Dataroom, userIdentity *age.HybridIdentity) (*
 		}
 	}
 
+	publicKey, err := sessionPublicKey(sessionIdentity, dr.SessionPublicKey)
+	if err != nil {
+		return nil, err
+	}
+
 	return &dataroomSession{
 		Identity:   sessionIdentity,
-		PublicKey:  dr.SessionPublicKey,
+		PublicKey:  publicKey,
 		PrivateKey: sessionPrivKey,
 		NameSalt:   nameSalt,
 	}, nil
+}
+
+// ErrSessionKeyMismatch is returned when the session public key the API
+// announces for a dataroom is not the one of the session private key the
+// caller has just decrypted.
+var ErrSessionKeyMismatch = errors.New("the session public key of the storage space does not match its private key")
+
+// sessionPublicKey returns the public key names, link targets and chunks are
+// encrypted for: the one derived from the decrypted session identity, never
+// the one the API announces. An API that announces another key is refused: it
+// would read everything uploaded from then on.
+func sessionPublicKey(identity *age.HybridIdentity, announced string) (string, error) {
+	derived := identity.Recipient().String()
+	if announced != "" && announced != derived {
+		return "", ErrSessionKeyMismatch
+	}
+
+	return derived, nil
 }
 
 // DataroomSession is the exported alias for the per-dataroom crypto session.
