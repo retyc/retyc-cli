@@ -226,6 +226,9 @@ func (t *httpsOnlyTransport) RoundTrip(req *http.Request) (*http.Response, error
 	return t.base.RoundTrip(req)
 }
 
+// Unwrap returns the wrapped transport.
+func (t *httpsOnlyTransport) Unwrap() http.RoundTripper { return t.base }
+
 // isLoopbackHost reports whether host, without port, is this machine, for a
 // request that stays on it: "localhost" in lower case only, the one spelling
 // http.ProxyFromEnvironment never sends to a proxy. Any other case would go,

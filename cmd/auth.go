@@ -290,6 +290,11 @@ func machineAuthStatus(ctx context.Context, cfg *config.Config) error {
 // When debug is true, all requests and responses are printed to stderr.
 func newHTTPClient(insecure, debug bool) *http.Client {
 	var transport http.RoundTripper = api.BaseTransport(insecure)
+	// The issuer and its endpoints are named by the API: they are reached
+	// over https only, as the API itself, unless TLS checks are off.
+	if !insecure {
+		transport = api.HTTPSOnly(transport)
+	}
 	if debug {
 		transport = &debugTransport{wrapped: transport}
 	}

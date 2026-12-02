@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -22,10 +23,15 @@ type publicLoginConfig struct {
 
 // oidcDiscovery holds the relevant fields from the OIDC discovery document.
 type oidcDiscovery struct {
+	Issuer                      string `json:"issuer"`
 	DeviceAuthorizationEndpoint string `json:"device_authorization_endpoint"`
 	TokenEndpoint               string `json:"token_endpoint"`
 	EndSessionEndpoint          string `json:"end_session_endpoint"`
 }
+
+// ErrOIDCDiscovery is returned for an OIDC discovery document that cannot be
+// trusted with a login.
+var ErrOIDCDiscovery = errors.New("invalid OIDC discovery document")
 
 // FetchOIDCConfig retrieves the public OIDC configuration from POST /login/config/public
 // and completes it with endpoint URLs from the OIDC discovery document.
@@ -84,6 +90,12 @@ func FetchOIDCConfig(ctx context.Context, baseURL string, httpClient *http.Clien
 	var disc oidcDiscovery
 	if err := json.NewDecoder(resp2.Body).Decode(&disc); err != nil {
 		return nil, fmt.Errorf("decoding OIDC discovery: %w", err)
+	}
+
+	// OpenID Connect Discovery, section 4.3: the document must be the one of
+	// the issuer it was asked for. Its endpoints receive the refresh token.
+	if strings.TrimRight(disc.Issuer, "/") != strings.TrimRight(pub.Issuer, "/") {
+		return nil, fmt.Errorf("%w: the document is the one of another issuer", ErrOIDCDiscovery)
 	}
 
 	return &config.OIDCConfig{

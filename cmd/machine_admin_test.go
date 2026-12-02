@@ -45,7 +45,7 @@ func newMachineAdminServer(t *testing.T, s *machineAdminServer) *httptest.Server
 		case r.URL.Path == "/login/config/public":
 			_, _ = w.Write([]byte(`{"issuer":"` + base + `","client_id":"device","scopes":["openid"]}`))
 		case r.URL.Path == "/.well-known/openid-configuration":
-			_, _ = w.Write([]byte(`{"token_endpoint":"` + base + `/token",` +
+			_, _ = w.Write([]byte(`{"issuer":"` + base + `","token_endpoint":"` + base + `/token",` +
 				`"device_authorization_endpoint":"` + base + `/device"}`))
 		case r.URL.Path == "/token":
 			_, _ = w.Write([]byte(`{"access_token":"at","token_type":"Bearer","expires_in":300}`))

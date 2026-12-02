@@ -41,6 +41,7 @@ func oidcTestServer(t *testing.T, tokenHandler http.HandlerFunc) *httptest.Serve
 			})
 		case "/.well-known/openid-configuration":
 			_ = json.NewEncoder(w).Encode(map[string]any{
+				"issuer":                        srv.URL,
 				"device_authorization_endpoint": srv.URL + "/device",
 				"token_endpoint":                srv.URL + "/token",
 				"end_session_endpoint":          srv.URL + "/logout",
