@@ -85,7 +85,7 @@ func (s *createServer) create(t *testing.T, cfg *config.Config) ([]string, error
 	srv := httptest.NewServer(http.HandlerFunc(s.handler))
 	t.Cleanup(srv.Close)
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false)
 
 	var buf bytes.Buffer
 	diag.SetOutput(&buf)

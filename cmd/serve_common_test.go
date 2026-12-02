@@ -51,7 +51,7 @@ func newStartupTestServer(t *testing.T, keyPassphrase string) *httptest.Server {
 
 func newStartupTestClient(srv *httptest.Server) *api.Client {
 	return api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false)
 }
 
 func TestWebdavStartupCheck_OK(t *testing.T) {

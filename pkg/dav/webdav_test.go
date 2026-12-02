@@ -244,7 +244,7 @@ func newWebdavTestFS(srv *httptest.Server) *webdavFS {
 		AccessToken: "test-token",
 		TokenType:   "Bearer",
 		Expiry:      time.Now().Add(time.Hour),
-	}), false, false, api.WithMissingChunkRetries()) // a 404 fails at once
+	}), false, api.WithMissingChunkRetries()) // a 404 fails at once
 
 	fs := newTestFS(client, vfs.Options{})
 	setNodeCache(fs, map[string]*nodeCacheEntry{

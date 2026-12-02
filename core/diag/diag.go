@@ -1,6 +1,6 @@
 // Package diag is where the core packages (api, auth, service, telemetry,
 // dav) write what they tell the operator rather than the caller: warnings,
-// progress notes and the --debug trace of the API client. The CLI leaves it
+// progress notes. The CLI leaves it
 // on stderr; a program that imports the core redirects it with SetOutput.
 //
 // It imports the standard library only.

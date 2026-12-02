@@ -384,7 +384,7 @@ func Mount(ctx context.Context, tree *vfs.FS, mountpoint string, opts Options) (
 			// What go-fuse has to say (a connection that ends) goes where
 			// the driver's own messages go.
 			Logger: log.New(logfWriter{d}, "", 0),
-			// Debug stays off, whatever the CLI is asked: its output holds
+			// go-fuse's Debug stays off: its output holds
 			// the name of every file looked up.
 		},
 	})

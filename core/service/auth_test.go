@@ -326,7 +326,7 @@ func keyPassphraseTestServer(t *testing.T, passphrase string) (*httptest.Server,
 func newKeyTestClient(srv *httptest.Server) *api.Client {
 	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"})
 
-	return api.New(srv.URL, "retyc-test/1.0", ts, false, false)
+	return api.New(srv.URL, "retyc-test/1.0", ts, false)
 }
 
 func TestResolveActiveUserIdentity(t *testing.T) {

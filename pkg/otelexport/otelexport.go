@@ -20,8 +20,6 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-
-	"github.com/retyc/retyc-cli/core/diag"
 )
 
 const shutdownTimeout = 2 * time.Second
@@ -30,9 +28,6 @@ const shutdownTimeout = 2 * time.Second
 type Options struct {
 	// Version is exported as service.version.
 	Version string
-	// Debug prints exporter failures on stderr; otherwise a collector that is
-	// down stays silent for the user.
-	Debug bool
 }
 
 // Telemetry holds the tracer provider to flush at exit. The zero value is a
@@ -50,29 +45,20 @@ func Enabled() bool {
 
 // Init installs the global tracer provider when Enabled. It returns a
 // disabled Telemetry and an error when the environment is unusable (unknown
-// protocol); the caller reports it under --debug and runs untraced.
+// protocol); the caller runs untraced.
 func Init(ctx context.Context, opts Options) (*Telemetry, error) {
 	if !Enabled() {
 		return &Telemetry{}, nil
 	}
 	// Installed before the exporter is built: the exporters parse their
 	// OTEL_EXPORTER_OTLP_* settings at construction and report a malformed
-	// value (headers included, so possibly a token) through this logger.
-	debug := opts.Debug
-	if !debug {
-		otel.SetLogger(logr.Discard())
-	}
-	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
-		if debug {
-			fmt.Fprintln(diag.Writer(), "opentelemetry:", err)
-		}
-	}))
-	exp, proto, err := newExporter(ctx, protocol())
+	// value (headers included, so possibly a token) through this logger. A
+	// collector that is down stays silent for the user.
+	otel.SetLogger(logr.Discard())
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(error) {}))
+	exp, _, err := newExporter(ctx, protocol())
 	if err != nil {
 		return &Telemetry{}, err
-	}
-	if opts.Debug {
-		fmt.Fprintf(diag.Writer(), "Tracing: OTLP %s exporter\n", proto)
 	}
 	// Defaults first, then the environment (OTEL_SERVICE_NAME,
 	// OTEL_RESOURCE_ATTRIBUTES) so the operator wins. No process or host

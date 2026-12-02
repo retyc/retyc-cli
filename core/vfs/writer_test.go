@@ -483,7 +483,7 @@ func newWriteFS(t *testing.T, opts Options, listings map[string][]service.Dataro
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false,
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false,
 		api.WithRetry(time.Millisecond, 1), api.WithMissingChunkRetries())
 
 	logs := &logRecorder{}

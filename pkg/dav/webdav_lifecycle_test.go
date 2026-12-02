@@ -182,7 +182,7 @@ func TestHandleCopy_DestinationLookupFailure(t *testing.T) {
 		}
 		setClient(fs, api.New(srv.URL, "retyc-test/1.0", oauth2.StaticTokenSource(&oauth2.Token{
 			AccessToken: "test-token", TokenType: "Bearer", Expiry: time.Now().Add(time.Hour),
-		}), false, false, api.WithRetry(time.Millisecond, 1)))
+		}), false, api.WithRetry(time.Millisecond, 1)))
 		// The session and the root listing are carried over; the listing of
 		// /sub, where the destination is looked up, is not.
 		fs.tree.SeedSession("dr1", sess)

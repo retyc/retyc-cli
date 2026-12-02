@@ -27,6 +27,7 @@ import (
 	"github.com/retyc/retyc-cli/core/service"
 	"github.com/retyc/retyc-cli/core/vfs"
 	"github.com/retyc/retyc-cli/pkg/cliconfig"
+	"github.com/retyc/retyc-cli/pkg/otelexport"
 	"github.com/retyc/retyc-cli/pkg/retycfs"
 )
 
@@ -386,7 +387,7 @@ func TestMount_A401StopsTheMountAtOnce(t *testing.T) {
 	watch := newAuthWatch(src)
 	// The tick never comes during the test: only a 401 can ask for a check.
 	watch.Interval = time.Hour
-	client := api.New(srv.URL, "retyc-test/1.0", src, false, false,
+	client := api.New(srv.URL, "retyc-test/1.0", src, false,
 		apiTransportWatching(watch), api.WithRetry(time.Millisecond, 1))
 
 	ctx := t.Context()
@@ -743,4 +744,16 @@ func TestStartWarmup(t *testing.T) {
 			t.Fatal("the warmup did not stop with its context")
 		}
 	})
+}
+
+// Only an unsupported protocol is quoted in the warning: the exporter's own
+// errors may quote OTEL_EXPORTER_OTLP_HEADERS.
+func TestTracingDisabled_QuotesOnlyTheProtocol(t *testing.T) {
+	proto := fmt.Errorf("%w %q", otelexport.ErrUnsupportedProtocol, "http/json")
+	if got := tracingDisabled(proto); !strings.Contains(got, "http/json") {
+		t.Errorf("tracingDisabled(protocol) = %q, want the protocol named", got)
+	}
+	if got := tracingDisabled(errors.New("bad header Authorization=Bearer SENTINEL")); strings.Contains(got, "SENTINEL") {
+		t.Errorf("tracingDisabled(exporter error) = %q, leaks the error", got)
+	}
 }

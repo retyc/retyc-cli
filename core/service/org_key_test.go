@@ -84,7 +84,7 @@ func newOrgKeyClient(t *testing.T, s *orgKeyServer) *api.Client {
 	t.Cleanup(srv.Close)
 
 	return api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false)
 }
 
 func createTestDataroom(t *testing.T, s *orgKeyServer) (*CreateDataroomResult, error) {
@@ -341,7 +341,7 @@ func sendTestTransfer(t *testing.T, s *transferServer, emails []string) error {
 	srv := httptest.NewServer(http.HandlerFunc(s.handler))
 	t.Cleanup(srv.Close)
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false)
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false)
 	file := filepath.Join(t.TempDir(), "f.txt")
 	if err := os.WriteFile(file, []byte("hello"), 0o600); err != nil {
 		t.Fatal(err)

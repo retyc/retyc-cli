@@ -1018,7 +1018,7 @@ func TestUploadRoutes_SendUnsafeWrite(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusAccepted)
 		}))
-		c := New(srv.URL, "retyc-test/1.0", staticTokenSource(), false, false, WithUnsafeWrite(unsafe))
+		c := New(srv.URL, "retyc-test/1.0", staticTokenSource(), false, WithUnsafeWrite(unsafe))
 		ctx := context.Background()
 		if _, err := c.CreateDataroomFileNode(ctx, "dr", FileNodeCreate{
 			NameEnc: "N", NameHash: "H", MIME: NodeMIME{TypeEnc: "T"}, OriginalSize: 1, Overwrite: true, Chunk: []byte("x"),
@@ -1066,7 +1066,7 @@ func TestDownloadChunk_RetriesMissingChunk(t *testing.T) {
 				_, _ = w.Write([]byte("chunk"))
 			}))
 			defer srv.Close()
-			c := New(srv.URL, "retyc-test/1.0", staticTokenSource(), false, false,
+			c := New(srv.URL, "retyc-test/1.0", staticTokenSource(), false,
 				WithMissingChunkRetries(time.Millisecond, time.Millisecond))
 
 			for _, get := range []func() ([]byte, error){

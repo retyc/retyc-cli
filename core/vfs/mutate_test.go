@@ -106,7 +106,7 @@ func newAPIFS(t *testing.T, fake *fakeAPI, opts Options, listings map[string][]s
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false,
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false,
 		api.WithRetry(time.Millisecond, 1))
 
 	fs := New(client, opts)

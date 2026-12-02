@@ -37,7 +37,7 @@ func newStatusFS(t *testing.T, status int) *webdavFS {
 		AccessToken: "test-token",
 		TokenType:   "Bearer",
 		Expiry:      time.Now().Add(time.Hour),
-	}), false, false, api.WithMissingChunkRetries(), api.WithRetry(time.Millisecond, 1)))
+	}), false, api.WithMissingChunkRetries(), api.WithRetry(time.Millisecond, 1)))
 	// The session and the root listing are carried over. The listing of /sub
 	// is not cached: reading it goes to the API.
 	fs.tree.SeedSession("dr1", sess)

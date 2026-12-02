@@ -14,7 +14,7 @@ import (
 )
 
 func anonClient(srv *httptest.Server) *Client {
-	return New(srv.URL, "retyc-test/1.0", nil, false, false)
+	return New(srv.URL, "retyc-test/1.0", nil, false)
 }
 
 func TestCreateEnrollmentBody(t *testing.T) {

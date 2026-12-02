@@ -118,7 +118,7 @@ func runMachineEnroll(cmd *cobra.Command, _ []string) error {
 		return fmt.Errorf("loading config: %w", err)
 	}
 	// Anonymous: the machine has no token yet.
-	client := api.New(cfg.API.BaseURL, cliUserAgent(), nil, insecure, debug, apiRetry(cfg))
+	client := api.New(cfg.API.BaseURL, cliUserAgent(), nil, insecure, apiRetry(cfg))
 
 	return service.Enroll(cmd.Context(), client, p, emitEnrollEvent)
 }

@@ -180,7 +180,7 @@ func baseTransport(t *testing.T, client *http.Client) *http.Transport {
 }
 
 func TestNewHTTPClient_UsesEnvironmentProxy(t *testing.T) {
-	inner := baseTransport(t, newHTTPClient(false, false))
+	inner := baseTransport(t, newHTTPClient(false))
 
 	if inner.Proxy == nil {
 		t.Error("Proxy = nil — the auth client would ignore HTTP_PROXY/HTTPS_PROXY/NO_PROXY")
@@ -204,7 +204,7 @@ POkYyvcZYqG0F+lqTxf+AQHms0Hw1YaaB/qtDS2uQAECIEWvQU6UtEG9zPgwdNnz
 
 func TestNewHTTPClient_UsesCustomRootCAs(t *testing.T) {
 	// Registered before t.Setenv so it runs after the environment is restored.
-	t.Cleanup(func() { _, _ = api.InitTLSRoots() })
+	t.Cleanup(func() { _ = api.InitTLSRoots() })
 
 	path := filepath.Join(t.TempDir(), "ca.pem")
 	if err := os.WriteFile(path, []byte(testCAPEM), 0o600); err != nil {
@@ -214,11 +214,11 @@ func TestNewHTTPClient_UsesCustomRootCAs(t *testing.T) {
 	t.Setenv("SSL_CERT_FILE", path)
 	t.Setenv("SSL_CERT_DIR", "")
 
-	if _, err := api.InitTLSRoots(); err != nil {
+	if err := api.InitTLSRoots(); err != nil {
 		t.Fatalf("InitTLSRoots() error = %v", err)
 	}
 
-	inner := baseTransport(t, newHTTPClient(false, false))
+	inner := baseTransport(t, newHTTPClient(false))
 
 	if inner.TLSClientConfig.RootCAs == nil {
 		t.Error("RootCAs = nil — newHTTPClient dropped the CAs loaded from SSL_CERT_FILE")

@@ -143,7 +143,7 @@ func TestWatchTransportAsksOnA401(t *testing.T) {
 	defer srv.Close()
 
 	watch := NewWatch(&okTokenSource{}, false)
-	client := api.New(srv.URL, "retyc-test/1.0", watch.src, false, false,
+	client := api.New(srv.URL, "retyc-test/1.0", watch.src, false,
 		api.WrapTransport(watch.RoundTripper), api.WithRetry(time.Millisecond, 1))
 	ctx := context.Background()
 

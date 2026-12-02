@@ -595,7 +595,7 @@ func mountFS(t *testing.T, a *fakeAPI, opts mountOptions) *mounted {
 	srv := httptest.NewServer(a)
 	t.Cleanup(srv.Close)
 	client := api.New(srv.URL, "retyc-test/1.0",
-		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false, false,
+		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}), false,
 		// As cmd builds it: one CLIENT span per round trip.
 		api.WrapTransport(telemetry.RoundTripper))
 

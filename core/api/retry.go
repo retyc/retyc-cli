@@ -134,12 +134,11 @@ type retryTransport struct {
 	gate        *throttleGate
 	maxWait     time.Duration
 	maxAttempts int
-	debug       bool
 	// jitter picks the pause of a backoff step in (0, d]. Replaced in tests.
 	jitter func(d time.Duration) time.Duration
 }
 
-func newRetryTransport(base http.RoundTripper, maxWait time.Duration, maxAttempts int, debug bool) *retryTransport {
+func newRetryTransport(base http.RoundTripper, maxWait time.Duration, maxAttempts int) *retryTransport {
 	if maxAttempts < 1 {
 		maxAttempts = 1
 	}
@@ -149,7 +148,6 @@ func newRetryTransport(base http.RoundTripper, maxWait time.Duration, maxAttempt
 		gate:        newThrottleGate(),
 		maxWait:     maxWait,
 		maxAttempts: maxAttempts,
-		debug:       debug,
 		jitter:      fullJitter,
 	}
 }
@@ -246,20 +244,12 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if attempt >= t.maxAttempts || waited+max(pause, closed) > t.maxWait {
 			return nil, t.giveUp(req, waited, attempt, last)
 		}
-		if t.debug {
-			fmt.Fprintf(diag.Writer(), "< 429 Too Many Requests, attempt %d, retrying in %s\n",
-				attempt, closed.Round(time.Millisecond))
-		}
 	}
 }
 
 // giveUp builds the error of a request whose retry budget is spent.
 func (t *retryTransport) giveUp(req *http.Request, waited time.Duration, attempts int, last *HTTPError) error {
 	metrics.APIRateLimited.WithLabelValues(req.Method).Inc()
-	if t.debug {
-		fmt.Fprintf(diag.Writer(), "< 429 Too Many Requests, giving up after %s and %d attempt(s)\n",
-			waited.Round(time.Millisecond), attempts)
-	}
 
 	return &RateLimitError{Waited: waited, Attempts: attempts, Last: last}
 }

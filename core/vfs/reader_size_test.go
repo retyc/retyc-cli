@@ -119,7 +119,7 @@ func (a *sizeAPI) serve(w http.ResponseWriter, r *http.Request) {
 func (a *sizeAPI) fs(opts Options) *FS {
 	client := api.New(a.srv.URL, "retyc-test/1.0",
 		oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test", TokenType: "Bearer"}),
-		false, false, api.WithMissingChunkRetries())
+		false, api.WithMissingChunkRetries())
 	if opts.ChunkSize == 0 {
 		opts.ChunkSize = testChunkSize
 	}

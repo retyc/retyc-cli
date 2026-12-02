@@ -53,7 +53,7 @@ func TestPropfind_ChildrenAreAnsweredFromTheListing(t *testing.T) {
 	t.Cleanup(srv.Close)
 	client := api.New(srv.URL, "retyc-test/1.0", oauth2.StaticTokenSource(&oauth2.Token{
 		AccessToken: "test-token", TokenType: "Bearer", Expiry: time.Now().Add(time.Hour),
-	}), false, false)
+	}), false)
 	fs := newWebdavFS(client, vfs.Options{Store: store})
 	fs.tree.SeedDatarooms([]vfs.Dataroom{{ID: "dr1", Title: "DR"}})
 

@@ -165,14 +165,26 @@ func kernelNegativeTimeout(negativeTTL time.Duration) time.Duration {
 	return negativeTTL
 }
 
+// tracingDisabled is the warning of a mount that runs untraced because its
+// OTEL_* settings are unusable. Only an unsupported protocol is quoted: the
+// other errors come from the exporter and may quote OTEL_EXPORTER_OTLP_HEADERS,
+// which can carry a token.
+func tracingDisabled(err error) string {
+	if errors.Is(err, otelexport.ErrUnsupportedProtocol) {
+		return "tracing disabled: " + err.Error()
+	}
+
+	return "tracing disabled: the OTEL_* settings could not build an exporter"
+}
+
 // runMount mounts the target and serves it until it is unmounted.
 func runMount(cmd *cobra.Command, target mountTarget) (retErr error) {
 	// The mount is the only command that traces. Tracing is decided by the
-	// environment only; a bad OTEL_* value is reported under --debug and the
-	// mount runs untraced. Shutdown flushes the spans once it is unmounted.
-	tel, err := otelexport.Init(cmd.Context(), otelexport.Options{Version: Version, Debug: debug})
-	if err != nil && debug {
-		fmt.Fprintln(os.Stderr, "Tracing disabled:", err)
+	// environment only; with a bad OTEL_* value the mount runs untraced.
+	// Shutdown flushes the spans once it is unmounted.
+	tel, err := otelexport.Init(cmd.Context(), otelexport.Options{Version: Version})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "warning:", tracingDisabled(err))
 	}
 	defer tel.Shutdown(context.Background())
 
@@ -217,7 +229,7 @@ func runMount(cmd *cobra.Command, target mountTarget) (retErr error) {
 	// operation of the mount that meets one does not wait for the next tick
 	// of the keepalive to stop a mount whose login is gone.
 	watch := newAuthWatch(tokSrc)
-	client := api.New(cfg.API.BaseURL, cliUserAgent(), tokSrc, insecure, debug,
+	client := api.New(cfg.API.BaseURL, cliUserAgent(), tokSrc, insecure,
 		apiTransportWatching(watch), apiRetry(cfg), api.WithUnsafeWrite(cfg.API.UnsafeWrite))
 
 	// Auth, API reachability, then the key (environment, keyring or prompt):

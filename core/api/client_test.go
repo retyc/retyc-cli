@@ -23,7 +23,7 @@ func staticTokenSource() oauth2.TokenSource {
 }
 
 func newTestClient(srv *httptest.Server) *Client {
-	return New(srv.URL, "retyc-test/1.0", staticTokenSource(), false, false)
+	return New(srv.URL, "retyc-test/1.0", staticTokenSource(), false)
 }
 
 func TestClient_Get_Success(t *testing.T) {
@@ -333,7 +333,7 @@ func TestNew_WrapTransportSeesEveryRequest(t *testing.T) {
 	defer srv.Close()
 
 	var seen *countingRT
-	client := New(srv.URL, "retyc-test/1.0", staticTokenSource(), false, false,
+	client := New(srv.URL, "retyc-test/1.0", staticTokenSource(), false,
 		WrapTransport(func(base http.RoundTripper) http.RoundTripper {
 			seen = &countingRT{base: base}
 

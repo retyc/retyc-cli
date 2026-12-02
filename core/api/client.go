@@ -14,8 +14,6 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
-
-	"github.com/retyc/retyc-cli/core/diag"
 )
 
 // UserAgentTransport is an http.RoundTripper that injects a User-Agent header into every request.
@@ -41,7 +39,6 @@ func (t *UserAgentTransport) RoundTrip(req *http.Request) (*http.Response, error
 type Client struct {
 	baseURL    string
 	httpClient *http.Client
-	debug      bool
 	// unsafeWrite is sent as unsafe_write on every chunk upload.
 	unsafeWrite bool
 	// missingChunkRetries are the pauses before each new attempt at a chunk
@@ -109,8 +106,7 @@ func WrapTransport(wrap func(http.RoundTripper) http.RoundTripper) Option {
 // When insecure is true, TLS certificate verification is skipped, which allows
 // connecting to servers using self-signed certificates (ignored with
 // WithBaseTransport).
-// When debug is true, raw API responses are printed to stderr.
-func New(baseURL, userAgent string, tokSource oauth2.TokenSource, insecure, debug bool, opts ...Option) *Client {
+func New(baseURL, userAgent string, tokSource oauth2.TokenSource, insecure bool, opts ...Option) *Client {
 	o := clientOptions{
 		missingChunkRetries: defaultMissingChunkRetries,
 		retryMaxWait:        defaultRetryMaxWait,
@@ -153,11 +149,10 @@ func New(baseURL, userAgent string, tokSource oauth2.TokenSource, insecure, debu
 	}
 	// Outermost, so each attempt at a request answered 429 goes through the
 	// wrappers above: one counted request and one CLIENT span per attempt.
-	retry := newRetryTransport(transport, o.retryMaxWait, o.retryMaxAttempts, debug)
+	retry := newRetryTransport(transport, o.retryMaxWait, o.retryMaxAttempts)
 
 	return &Client{
 		baseURL:             baseURL,
-		debug:               debug,
 		unsafeWrite:         o.unsafeWrite,
 		missingChunkRetries: o.missingChunkRetries,
 		retry:               retry,
@@ -413,10 +408,6 @@ func (c *Client) getBytes(ctx context.Context, path string, limit int64) ([]byte
 		return nil, err
 	}
 
-	if c.debug {
-		fmt.Fprintf(diag.Writer(), "> GET %s%s\n", req.URL, ProxyLabel(req))
-	}
-
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, unwrapRateLimit(err)
@@ -427,10 +418,6 @@ func (c *Client) getBytes(ctx context.Context, path string, limit int64) ([]byte
 	var src io.Reader = resp.Body
 	if limit > 0 {
 		if ok && resp.ContentLength > limit {
-			if c.debug {
-				fmt.Fprintf(diag.Writer(), "< %s (%d bytes announced, limit %d)\n", resp.Status, resp.ContentLength, limit)
-			}
-
 			return nil, fmt.Errorf("%w: %d bytes announced, limit %d", ErrChunkTooLarge, resp.ContentLength, limit)
 		}
 		bound := limit
@@ -449,10 +436,6 @@ func (c *Client) getBytes(ctx context.Context, path string, limit int64) ([]byte
 		}
 	} else if body, err = readBody(resp, rawBodyMax); err != nil {
 		return nil, err
-	}
-
-	if c.debug {
-		fmt.Fprintf(diag.Writer(), "< %s (%d bytes, binary)\n", resp.Status, len(body))
 	}
 
 	if !ok {
@@ -474,19 +457,11 @@ func (c *Client) headContentLength(ctx context.Context, path string) (int64, err
 		return 0, err
 	}
 
-	if c.debug {
-		fmt.Fprintf(diag.Writer(), "> HEAD %s%s\n", req.URL, ProxyLabel(req))
-	}
-
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return 0, unwrapRateLimit(err)
 	}
 	defer resp.Body.Close() //nolint:errcheck
-
-	if c.debug {
-		fmt.Fprintf(diag.Writer(), "< %s (Content-Length %d)\n", resp.Status, resp.ContentLength)
-	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return 0, c.responseError(resp, nil)
@@ -505,10 +480,6 @@ func (c *Client) do(req *http.Request, dst any) error {
 
 // doHeader is do, also returning the headers of a 2xx response.
 func (c *Client) doHeader(req *http.Request, dst any) (http.Header, error) {
-	if c.debug {
-		fmt.Fprintf(diag.Writer(), "> %s %s%s\n", req.Method, req.URL, ProxyLabel(req))
-	}
-
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, unwrapRateLimit(err)
@@ -518,18 +489,6 @@ func (c *Client) doHeader(req *http.Request, dst any) (http.Header, error) {
 	body, err := readBody(resp, jsonBodyMax)
 	if err != nil {
 		return nil, err
-	}
-
-	if c.debug {
-		fmt.Fprintf(diag.Writer(), "< %s\n", resp.Status)
-		if len(body) > 0 {
-			var buf bytes.Buffer
-			if json.Indent(&buf, body, "  ", "  ") == nil {
-				fmt.Fprintf(diag.Writer(), "  %s\n", buf.String())
-			} else {
-				fmt.Fprintf(diag.Writer(), "  %s\n", body)
-			}
-		}
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

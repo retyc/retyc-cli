@@ -101,7 +101,7 @@ Example:
 		// `fs mount`: a lost login (or a refused machine account) stops the
 		// server without waiting for the next tick of the keepalive.
 		watch := newAuthWatch(tokSrc)
-		client := api.New(cfg.API.BaseURL, cliUserAgent(), tokSrc, insecure, debug,
+		client := api.New(cfg.API.BaseURL, cliUserAgent(), tokSrc, insecure,
 			webdavTransportWatching(watch), apiRetry(cfg), api.WithUnsafeWrite(cfg.API.UnsafeWrite))
 
 		// Fail-fast before binding the port: auth + API reachability, then the
