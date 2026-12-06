@@ -141,6 +141,12 @@ var processSessions atomic.Pointer[SessionCache]
 // EnableSessionCache makes every service function that resolves a dataroom
 // session share one process-wide SessionCache. Long-running servers (mcp serve)
 // call it at startup; one-shot commands never do.
+//
+// Reserved to a process that serves one identity: the cache is keyed by
+// dataroom ID only, so two accounts of one process (several machine
+// accounts, cfg.Machine) would share their sessions. A process that serves
+// several leaves it off. When its one user changes, it calls
+// ResetSessionCache.
 func EnableSessionCache() {
 	processSessions.CompareAndSwap(nil, &SessionCache{})
 }
