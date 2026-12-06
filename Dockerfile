@@ -3,29 +3,13 @@
 # come from `goreleaser release`; the other ones (master, commit-<sha>, dev)
 # from `goreleaser build` laid out the same way by `_docker.yml`.
 
-# The root filesystem around the binary, prepared on the build host's
-# architecture: no emulation, nothing runs under the target one.
-FROM --platform=$BUILDPLATFORM alpine:3.23 AS rootfs
-
-RUN adduser -D -u 1000 retyc && \
-    mkdir -p /home/retyc/.config/retyc && chown -R 1000:1000 /home/retyc
-
-# The temporary directory of the final image: `fs mount` keeps the files being
-# written there (mount.spool_dir) and scratch has none.
-RUN mkdir -p /image-root/tmp && chmod 1777 /image-root/tmp
-
-# ---
-
-FROM scratch
+# Distroless static: CA certificates, tzdata, /tmp (where `fs mount` keeps the
+# files being written, mount.spool_dir), no shell nor package manager. Nothing
+# runs at build time: no emulation for the other architecture.
+FROM gcr.io/distroless/static-debian13
 
 ARG TARGETPLATFORM
 
-COPY --from=rootfs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=rootfs /etc/passwd /etc/passwd
-COPY --from=rootfs /etc/group /etc/group
-COPY --from=rootfs --chown=1000:1000 /home/retyc /home/retyc
-# The content of /image-root, so that /tmp keeps its mode (1777).
-COPY --from=rootfs /image-root/ /
 COPY $TARGETPLATFORM/retyc /retyc
 
 # OCI image annotations. `source` links the GHCR package to this repository
@@ -41,13 +25,19 @@ LABEL org.opencontainers.image.title="retyc-cli" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${VERSION}"
 
+# Numeric, without a passwd entry: nothing looks the user up by name. 1000 is
+# the owner of the existing config volumes.
 USER 1000:1000
-# Explicit so that a dev build (no `prod` tag, config in .retyc/ of the CWD) uses the volume too.
+# RETYC_CONFIG_DIR: the volume, whatever the build (a dev one, without the
+# `prod` tag, would use .retyc/ of the CWD). HOME: without a passwd entry the
+# runtime would set it to /.
 ENV RETYC_CONFIG_DIR=/home/retyc/.config/retyc \
-    HOME=/home/retyc \
-    XDG_CONFIG_HOME=/home/retyc/.config \
-    XDG_CACHE_HOME=/home/retyc/.cache \
-    XDG_DATA_HOME=/home/retyc/.local/share
+    HOME=/home/retyc
+
+# WORKDIR creates the missing directories as the current USER (1000), which a
+# new named volume inherits; then back to / as the working directory.
+WORKDIR /home/retyc/.config/retyc
+WORKDIR /
 
 VOLUME ["/home/retyc/.config/retyc"]
 

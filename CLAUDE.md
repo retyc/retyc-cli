@@ -72,7 +72,7 @@ scripts/                 # build-mcpb.sh, completions.sh + manpages.sh/genman (p
   build with a version to test against it.
 - `--insecure` / `-k` exists in dev builds only (`cmd/insecure_prod.go`: `const false`;
   a prod build has no `insecure` key at all).
-- Docker: scratch image, user 1000, built by goreleaser (`dockers_v2`, builds `retyc` and
+- Docker: distroless static image (`gcr.io/distroless/static-debian13`), user 1000, built by goreleaser (`dockers_v2`, builds `retyc` and
   `retyc-dev`); the Dockerfile only copies `<os>/<arch>/retyc`. Images outside a release
   (`master`, `commit-<sha>`) use the same layout (`.github/actions/docker-context`). See
   `doc/docker.md`.

@@ -22,7 +22,7 @@ See [RetycFS: containers](retycfs.md#containers) (root, `/dev/fuse`, `CAP_SYS_AD
 
 ## Behind a proxy
 
-The image is `FROM scratch`: mount a custom CA bundle into it (see
+The image is distroless (no shell, no package manager): mount a custom CA bundle into it (see
 [Configuration](configuration.md#behind-a-corporate-proxy)).
 
 ```sh
