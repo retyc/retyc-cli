@@ -241,32 +241,18 @@ func machineAuthStatus(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 	m := cfg.Machine
-	tok, err := src.Token()
-	if err != nil {
-		if errors.Is(err, auth.ErrMachineRevoked) {
-			return machineRevokedStatus()
-		}
-
-		return err
-	}
-
 	client := api.New(cfg.API.BaseURL, cliUserAgent(), src, insecure,
 		apiRetry(cfg), api.WithUnsafeWrite(cfg.API.UnsafeWrite))
-	userKey, err := client.GetActiveKey(ctx)
-	var httpErr *api.HTTPError
-	if errors.As(err, &httpErr) && httpErr.Status == http.StatusUnauthorized {
-		// A token was issued but the API refuses the account (disabled).
-		return machineRevokedStatus()
-	}
+	st, err := service.MachineAuthStatus(ctx, client, src, m)
 	if err != nil {
-		return fmt.Errorf("fetching active key: %w", err)
-	}
-	if _, err := service.MachineIdentity(ctx, m, userKey); err != nil {
 		return err
+	}
+	if st.Refused {
+		return machineRevokedStatus()
 	}
 
 	if jsonOutput {
-		expiry := tok.Expiry
+		expiry := st.Expiry
 
 		return printJSON(authStatusJSON{
 			Authenticated: true, ExpiresAt: &expiry,
@@ -274,7 +260,7 @@ func machineAuthStatus(ctx context.Context, cfg *config.Config) error {
 		})
 	}
 	fmt.Printf("Authenticated — machine account %s (expires: %s)\n",
-		m.ClientID, tok.Expiry.Format("2006-01-02 15:04:05"))
+		m.ClientID, st.Expiry.Format("2006-01-02 15:04:05"))
 
 	return nil
 }
