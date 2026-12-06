@@ -17,8 +17,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"golang.org/x/oauth2"
 )
 
 // testCA is a self-signed CA plus a leaf certificate it issued, so tests can
@@ -349,14 +347,14 @@ func TestNew_TransportUsesEnvironmentProxyAndRoots(t *testing.T) {
 		t.Fatalf("UserAgentTransport.Base = %T, want *originTransport", ua.Base)
 	}
 
-	oauthTransport, ok := origin.auth.(*oauth2.Transport)
+	tokTransport, ok := origin.auth.(*tokenTransport)
 	if !ok {
-		t.Fatalf("originTransport.auth = %T, want *oauth2.Transport", origin.auth)
+		t.Fatalf("originTransport.auth = %T, want *tokenTransport", origin.auth)
 	}
 
-	httpsOnly, ok := oauthTransport.Base.(*httpsOnlyTransport)
+	httpsOnly, ok := tokTransport.base.(*httpsOnlyTransport)
 	if !ok {
-		t.Fatalf("oauth2.Transport.Base = %T, want *httpsOnlyTransport", oauthTransport.Base)
+		t.Fatalf("tokenTransport.base = %T, want *httpsOnlyTransport", tokTransport.base)
 	}
 
 	inner, ok := httpsOnly.base.(*http.Transport)
@@ -520,14 +518,14 @@ func TestNew_TransportUsesLoadedRoots(t *testing.T) {
 		t.Fatalf("UserAgentTransport.Base = %T, want *originTransport", ua.Base)
 	}
 
-	oauthTransport, ok := origin.auth.(*oauth2.Transport)
+	tokTransport, ok := origin.auth.(*tokenTransport)
 	if !ok {
-		t.Fatalf("originTransport.auth = %T, want *oauth2.Transport", origin.auth)
+		t.Fatalf("originTransport.auth = %T, want *tokenTransport", origin.auth)
 	}
 
-	httpsOnly, ok := oauthTransport.Base.(*httpsOnlyTransport)
+	httpsOnly, ok := tokTransport.base.(*httpsOnlyTransport)
 	if !ok {
-		t.Fatalf("oauth2.Transport.Base = %T, want *httpsOnlyTransport", oauthTransport.Base)
+		t.Fatalf("tokenTransport.base = %T, want *httpsOnlyTransport", tokTransport.base)
 	}
 
 	inner, ok := httpsOnly.base.(*http.Transport)
