@@ -55,6 +55,9 @@ install:
 ## Simple local release (every target, signed as in CI)
 goreleaser: goreleaser-full
 
+# goreleaser would take a core/v* tag (core/ module), a version it refuses.
+goreleaser-full goreleaser-quick: export GORELEASER_CURRENT_TAG ?= $(shell git describe --tags --abbrev=0 --match 'v*' 2>/dev/null)
+
 goreleaser-full:
 	goreleaser release --snapshot --clean
 

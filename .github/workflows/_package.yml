@@ -34,6 +34,11 @@ jobs:
           | .dockers_v2[0].platforms = ["linux/amd64"]'
           .goreleaser.yaml > "$RUNNER_TEMP/goreleaser-ci.yaml"
 
+      # A v* tag, never the core/v* tag goreleaser would otherwise take (it
+      # refuses that version).
+      - name: Current tag
+        run: echo "GORELEASER_CURRENT_TAG=$(git describe --tags --abbrev=0 --match 'v*')" >> "$GITHUB_ENV"
+
       # No signature: there is nothing to publish, and no cosign here.
       - name: GoReleaser (snapshot)
         uses: goreleaser/goreleaser-action@v7
