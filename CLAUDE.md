@@ -33,6 +33,7 @@ core/                    # module github.com/retyc/retyc-cli/core: the core, imp
                          #   machine.go, TokenFileStore; no viper, no config dir
   crypto/                # AGE helpers (PQ only); cryptotest/ (weak scrypt, tests only)
   diag/                  # where the core writes warnings and progress (stderr default)
+  errkind/               # error → stable kind (the `kind` of --json errors), Of(err, machine)
   keyring/               # Linux session keyring cache of the decrypted identity
   service/               # business logic shared by commands and MCP (sessions, uploads, …),
                          #   IdentityCache (keyring by default)

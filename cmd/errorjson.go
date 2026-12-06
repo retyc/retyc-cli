@@ -1,16 +1,12 @@
 package cmd
 
 import (
-	"encoding/json"
 	"errors"
-	"net/http"
-	"strings"
 
 	"github.com/retyc/retyc-cli/core/api"
-	"github.com/retyc/retyc-cli/core/auth"
 	"github.com/retyc/retyc-cli/core/config"
+	"github.com/retyc/retyc-cli/core/errkind"
 	"github.com/retyc/retyc-cli/core/service"
-	"github.com/retyc/retyc-cli/core/vfs"
 )
 
 // errorJSON is what printError writes on stderr with --json. Error and Kind
@@ -29,38 +25,31 @@ type errorJSON struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// The kinds of errorJSON. A new kind is added at need; an existing one is
+// The kinds of errorJSON: those of core/errkind, plus the CLI's own
+// (lost_writes, needs_yes). A new kind is added at need; an existing one is
 // never renamed nor given another meaning (doc/commands.md lists them).
 const (
-	kindAuthRequired     = "auth_required"
-	kindConfig           = "config"
+	kindAuthRequired     = errkind.AuthRequired
+	kindConfig           = errkind.Config
 	kindLostWrites       = "lost_writes"
 	kindNeedsYes         = "needs_yes"
-	kindRateLimited      = "rate_limited"
-	kindStorageExceeded  = "storage_exceeded"
-	kindPlanExceeded     = "plan_exceeded"
-	kindCapacityTooSmall = "capacity_too_small"
-	kindCapacityShrink   = "capacity_shrink"
-	kindUnauthenticated  = "unauthenticated"
-	kindForbidden        = "forbidden"
-	kindNotFound         = "not_found"
-	kindGone             = "gone"
-	kindConflict         = "conflict"
-	kindLocked           = "locked"
-	kindInvalid          = "invalid"
-	kindCLITooOld        = "cli_too_old"
-	kindAPIError         = "api_error"
-	kindEnrollExpired    = "enrollment_expired"
-	kindEnrollDenied     = "enrollment_denied"
-	kindError            = "error"
-)
-
-// The former detail texts of the storage refusals, read only when the
-// refusal carries no code (an API that predates X-Error-Code).
-const (
-	capacityTooSmallMsg   = "Reserved storage capacity must be at least"
-	capacityShrinkDetail  = "A reservation can only be enlarged"
-	planExceededDetailPre = "Not enough storage left on"
+	kindRateLimited      = errkind.RateLimited
+	kindStorageExceeded  = errkind.StorageExceeded
+	kindPlanExceeded     = errkind.PlanExceeded
+	kindCapacityTooSmall = errkind.CapacityTooSmall
+	kindCapacityShrink   = errkind.CapacityShrink
+	kindUnauthenticated  = errkind.Unauthenticated
+	kindForbidden        = errkind.Forbidden
+	kindNotFound         = errkind.NotFound
+	kindGone             = errkind.Gone
+	kindConflict         = errkind.Conflict
+	kindLocked           = errkind.Locked
+	kindInvalid          = errkind.Invalid
+	kindCLITooOld        = errkind.CLITooOld
+	kindAPIError         = errkind.APIError
+	kindEnrollExpired    = errkind.EnrollExpired
+	kindEnrollDenied     = errkind.EnrollDenied
+	kindError            = errkind.Error
 )
 
 // newErrorJSON builds the JSON view of err.
@@ -69,7 +58,7 @@ func newErrorJSON(err error) errorJSON {
 	if httpErr, ok := errors.AsType[*api.HTTPError](err); ok {
 		v.Status = httpErr.Status
 		v.Code = httpErr.Code
-		v.Detail = httpDetail(httpErr)
+		v.Detail = errkind.Detail(httpErr)
 	}
 
 	return v
@@ -77,92 +66,22 @@ func newErrorJSON(err error) errorJSON {
 
 // errorKind classifies err, first match wins. The order follows exitCode:
 // a lost login (77) or a configuration error (78) is told before the writes
-// lost with it (75), and a rate limit before the 429 it wraps.
+// lost with it (75), and a rate limit before the 429 it wraps. The CLI's own
+// kinds rank between errkind.Lasting and the rest of errkind.Of.
 func errorKind(err error) string {
-	status, code, detail := 0, "", ""
-	if httpErr, ok := errors.AsType[*api.HTTPError](err); ok {
-		status, code, detail = httpErr.Status, httpErr.Code, httpDetail(httpErr)
+	machine := config.MachineMode()
+	if k := errkind.Lasting(err, machine); k != "" {
+		return k
 	}
-	// The detail texts below are the fallback of a refusal without a code.
-	legacy := code == ""
 	var lost lostWritesError
 	switch {
-	case errors.Is(err, auth.ErrNoToken), errors.Is(err, auth.ErrNoRefreshToken),
-		errors.Is(err, auth.ErrMachineRevoked), machineUnauthorized(err):
-		return kindAuthRequired
-	case errors.Is(err, config.ErrMachineConfig) && status == http.StatusForbidden:
-		// The plan of the organization has no machine accounts: told as the
-		// refusal it is, though the exit code stays the configuration one.
-		return kindForbidden
-	case errors.Is(err, config.ErrNoKeyPassphrase), errors.Is(err, service.ErrWrongKeyPassphrase),
-		errors.Is(err, config.ErrEnvFile), errors.Is(err, config.ErrMachineConfig):
-		return kindConfig
-	case errors.Is(err, service.ErrEnrollmentDenied):
-		return kindEnrollDenied
 	case errors.As(err, &lost):
 		return kindLostWrites
 	case errors.Is(err, service.ErrEnrollmentExpired):
 		return kindEnrollExpired
 	case errors.Is(err, errJSONNeedsYes):
 		return kindNeedsYes
-	case errors.Is(err, api.ErrRateLimited):
-		return kindRateLimited
-	case errors.Is(err, vfs.ErrStorageExceeded), api.IsStorageExceeded(err):
-		return kindStorageExceeded
-	case code == api.CodeStoragePlanExceeded,
-		legacy && status == http.StatusBadRequest && strings.HasPrefix(detail, planExceededDetailPre):
-		return kindPlanExceeded
-	case code == api.CodeStorageCapacityTooSmall,
-		legacy && status == http.StatusUnprocessableEntity && strings.Contains(detail, capacityTooSmallMsg):
-		return kindCapacityTooSmall
-	case code == api.CodeStorageCapacityShrink,
-		legacy && status == http.StatusBadRequest && detail == capacityShrinkDetail:
-		return kindCapacityShrink
-	case status == http.StatusUnauthorized, errors.Is(err, vfs.ErrUnauthenticated):
-		return kindUnauthenticated
-	case status == http.StatusForbidden, errors.Is(err, vfs.ErrForbidden):
-		return kindForbidden
-	case status == http.StatusNotFound:
-		return kindNotFound
-	case status == http.StatusGone:
-		return kindGone
-	case status == http.StatusConflict:
-		return kindConflict
-	case status == http.StatusLocked:
-		return kindLocked
-	case status == http.StatusUpgradeRequired:
-		return kindCLITooOld
-	case status == http.StatusBadRequest, status == http.StatusUnprocessableEntity:
-		return kindInvalid
-	case status != 0:
-		return kindAPIError
 	}
 
-	return kindError
-}
-
-// httpDetail returns the detail of an API refusal: the "detail" string of
-// its JSON body, or for a validation error (422, a list of
-// {"loc", "msg", "type"}) the messages joined by "; ". "" when the body has
-// neither.
-func httpDetail(e *api.HTTPError) string {
-	if d := e.Detail(); d != "" {
-		return d
-	}
-	var payload struct {
-		Detail []struct {
-			Msg string `json:"msg"`
-		} `json:"detail"`
-	}
-	if json.Unmarshal([]byte(e.Body), &payload) != nil {
-		return ""
-	}
-	msgs := make([]string, 0, len(payload.Detail))
-	for _, d := range payload.Detail {
-		if d.Msg != "" {
-			msgs = append(msgs, d.Msg)
-		}
-	}
-
-	return strings.Join(msgs, "; ")
+	return errkind.Of(err, machine)
 }

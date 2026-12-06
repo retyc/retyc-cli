@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"runtime"
 
@@ -15,6 +14,7 @@ import (
 	"github.com/retyc/retyc-cli/core/api"
 	"github.com/retyc/retyc-cli/core/auth"
 	"github.com/retyc/retyc-cli/core/config"
+	"github.com/retyc/retyc-cli/core/errkind"
 	"github.com/retyc/retyc-cli/core/service"
 	"github.com/retyc/retyc-cli/pkg/cliconfig"
 	"github.com/retyc/retyc-cli/pkg/prommetrics"
@@ -130,9 +130,7 @@ func (e lostWritesError) Unwrap() error { return e.error }
 // process authenticates as a machine account: its token is refused, which
 // no login can fix, so it is a lost login (77) like a revoked account.
 func machineUnauthorized(err error) bool {
-	var httpErr *api.HTTPError
-
-	return config.MachineMode() && errors.As(err, &httpErr) && httpErr.Status == http.StatusUnauthorized
+	return config.MachineMode() && errkind.MachineUnauthorized(err)
 }
 
 // exitCode maps the error a command returned to the process exit code.
