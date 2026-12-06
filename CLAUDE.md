@@ -72,7 +72,10 @@ scripts/                 # build-mcpb.sh, completions.sh + manpages.sh/genman (p
   build with a version to test against it.
 - `--insecure` / `-k` exists in dev builds only (`cmd/insecure_prod.go`: `const false`;
   a prod build has no `insecure` key at all).
-- Docker: scratch image, static `-tags prod` binary, user 1000; see `doc/docker.md`.
+- Docker: distroless static image (`gcr.io/distroless/static-debian13`), user 1000, built by goreleaser (`dockers_v2`, builds `retyc` and
+  `retyc-dev`); the Dockerfile only copies `<os>/<arch>/retyc`. Images outside a release
+  (`master`, `commit-<sha>`) use the same layout (`.github/actions/docker-context`). See
+  `doc/docker.md`.
 - MCPB bundle: `make mcpb`; see `doc/mcpb.md`.
 - Linux packages: `nfpms` in `.goreleaser.yaml`, `.deb` + `.rpm` (amd64/arm64,
   completions from `scripts/completions.sh`, one man page per command generated from
@@ -378,9 +381,9 @@ spans: unregistered collectors and the no-op tracer cost nothing elsewhere.
 
 `main.yml` → `_ci.yml` (lint and race tests of both modules with `fuse3` installed and
 a `redis:8.10.2` service, dev + prod builds, tidy and vet of both, the core's
-cross builds incl. plan9/386/arm) → `_docker.yml`. `_package.yml` (goreleaser snapshot
+cross builds incl. plan9/386/arm) → `_docker.yml` (`master` images, never a release's). `_package.yml` (goreleaser snapshot
 linux/amd64, lintian, `.deb` / `.rpm` install) runs from `package-check.yml` when the
 packaging files change, and before goreleaser in `release.yml`. `release.yml` on `v*`
-tags (never `core/v*`, see "Core module"): `core/vX.Y.Z` tag, goreleaser (binaries, `.deb`, `.rpm`), MCPB
+tags (never `core/v*`, see "Core module"): `core/vX.Y.Z` tag, goreleaser (binaries, `.deb`, `.rpm`, images), MCPB
 bundle, GitHub release. Keyless cosign (`sigstore/cosign-installer`): pushed images except
 the dev one, checksum file (goreleaser `signs:`), MCPB bundle. See `doc/ci-cd.md`.

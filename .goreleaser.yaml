@@ -8,8 +8,14 @@ before:
     - scripts/completions.sh
     - scripts/manpages.sh {{ .Version }}
 
+# Outside a release (snapshot), SNAPSHOT_VERSION gives the version compiled in:
+# `_docker.yml` sets it to `git describe`, a version the API can read.
+snapshot:
+  version_template: '{{ envOrDefault "SNAPSHOT_VERSION" (printf "%s-SNAPSHOT-%s" .Version .ShortCommit) }}'
+
 builds:
-  - main: .
+  - id: retyc
+    main: .
     binary: retyc
     env:
       - CGO_ENABLED=0
@@ -34,14 +40,29 @@ builds:
         goarch: arm64
       - goos: netbsd
         goarch: arm64
+  # Development build (no `prod` tag: dev API default, `--insecure`), for the
+  # dev image only: no archive, package nor checksum.
+  - id: retyc-dev
+    main: .
+    binary: retyc
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w -X github.com/retyc/retyc-cli/cmd.Version={{ .Version }}
+    goos:
+      - linux
+    goarch:
+      - amd64
 
 # macOS universal binary (arm64 + amd64) — required by the MCPB bundle, where
 # platform selection is per-OS only (no architecture dimension in the manifest).
 universal_binaries:
-  - replace: false
+  - ids: [retyc]
+    replace: false
 
 archives:
-  - formats: [binary]
+  - ids: [retyc]
+    formats: [binary]
     name_template: "retyc-{{ .Os }}-{{ .Arch }}"
 
 # Debian and RPM packages of the Linux builds (amd64, arm64). The binary is
@@ -50,6 +71,7 @@ archives:
 # Paths that differ between the families are scoped with `packager`.
 nfpms:
   - id: retyc
+    ids: [retyc]
     package_name: retyc
     file_name_template: "{{ .ConventionalFileName }}"
     formats: [deb, rpm]
@@ -132,6 +154,45 @@ nfpms:
         - unknown-field License
         - no-changelog
 
+# Container images, built and pushed by buildx in one run per entry: the
+# Dockerfile only copies the binary (<os>/<arch>/retyc in the context). The
+# dev image is not signed, never `latest`, amd64 and GHCR only.
+dockers_v2:
+  - id: retyc
+    ids: [retyc]
+    images:
+      - ghcr.io/retyc/retyc-cli
+      - retyc/retyc-cli
+    tags:
+      - "{{ .Tag }}"
+      # A pre-release (v1.2.3-rc1) never moves latest.
+      - "{{ if not .Prerelease }}latest{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    sbom: true
+    flags:
+      # Not in a snapshot: the default docker driver refuses attestations.
+      - "{{ if not .IsSnapshot }}--provenance=mode=max,version=v1{{ end }}"
+    build_args:
+      VERSION: "{{ .Version }}"
+    labels:
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .Date }}"
+  - id: retyc-dev
+    ids: [retyc-dev]
+    images:
+      - ghcr.io/retyc/retyc-cli-dev
+    tags:
+      - "{{ .Tag }}"
+    platforms:
+      - linux/amd64
+    build_args:
+      VERSION: "{{ .Version }}"
+    labels:
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .Date }}"
+
 checksum:
   name_template: '{{ .ProjectName }}_sha256_checksums.txt'
   algorithm: sha256
@@ -146,6 +207,16 @@ signs:
       - "${artifact}"
       - "--yes"
     artifacts: checksum
+
+# Keyless cosign signature of the release images (GitHub OIDC identity,
+# recorded in Rekor), by digest. The SBOM and provenance are referenced by the
+# signed index, so the signature covers them too.
+docker_signs:
+  - ids: [retyc]
+    args:
+      - "sign"
+      - "${artifact}@${digest}"
+      - "--yes"
 
 # The release is usually created by hand on GitHub (which creates the tag);
 # goreleaser then updates it and always sends the pre-release flag. "auto"

@@ -26,10 +26,18 @@ jobs:
       # Only linux/amd64, the target the install tests below can run: the
       # other targets differ by GOOS/GOARCH alone and cost most of the build.
       # (`--single-target` exists for `goreleaser build` only, without nfpm.)
+      # The release images are built too (amd64, loaded, not pushed), so that
+      # a broken image stops the release as well.
       - name: Restrict the build to linux/amd64
         run: >-
-          yq '.builds[0].goos = ["linux"] | .builds[0].goarch = ["amd64"]'
+          yq '.builds[0].goos = ["linux"] | .builds[0].goarch = ["amd64"]
+          | .dockers_v2[0].platforms = ["linux/amd64"]'
           .goreleaser.yaml > "$RUNNER_TEMP/goreleaser-ci.yaml"
+
+      # A v* tag, never the core/v* tag goreleaser would otherwise take (it
+      # refuses that version).
+      - name: Current tag
+        run: echo "GORELEASER_CURRENT_TAG=$(git describe --tags --abbrev=0 --match 'v*')" >> "$GITHUB_ENV"
 
       # No signature: there is nothing to publish, and no cosign here.
       - name: GoReleaser (snapshot)
