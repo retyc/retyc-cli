@@ -61,9 +61,20 @@ func NewMachineTokenSource(id *config.MachineIdentity, httpClient *http.Client) 
 	}
 }
 
+// machineTokenTimeout bounds one token request.
+const machineTokenTimeout = 30 * time.Second
+
 // Token returns a valid access token, requesting a new one when fewer than 30
-// seconds remain on the cached one.
+// seconds remain on the cached one. It is TokenContext without a caller's
+// context: the oauth2.TokenSource interface has none.
 func (s *MachineTokenSource) Token() (*oauth2.Token, error) {
+	return s.TokenContext(context.Background())
+}
+
+// TokenContext is Token bounded by ctx as well: a request it starts stops
+// when ctx is done, or after 30 seconds. A caller waiting on another one's
+// request waits for it, whatever ctx.
+func (s *MachineTokenSource) TokenContext(ctx context.Context) (*oauth2.Token, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -71,7 +82,7 @@ func (s *MachineTokenSource) Token() (*oauth2.Token, error) {
 		return s.tok, nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, machineTokenTimeout)
 	defer cancel()
 
 	tok, err := s.request(ctx)
