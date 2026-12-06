@@ -36,12 +36,12 @@ done
 [ -f "${ARTIFACTS}" ] || { echo "Error: ${ARTIFACTS} not found. Run goreleaser first (make mcpb does it)." >&2; exit 1; }
 
 # Locate a built binary in goreleaser's artifacts.json by goos/goarch
-# (the macOS universal binary is goarch "all").
+# (the macOS universal binary is goarch "all"), never the dev build's.
 find_binary() {
   local goos="$1" goarch="$2"
   local rel
   rel=$(jq -r --arg os "$goos" --arg arch "$goarch" \
-    'first(.[] | select(.type == "Binary" and .goos == $os and .goarch == $arch)) | .path // empty' \
+    'first(.[] | select(.type == "Binary" and .extra.ID != "retyc-dev" and .goos == $os and .goarch == $arch)) | .path // empty' \
     "${ARTIFACTS}")
   [ -n "$rel" ] || { echo "Error: no Binary artifact for ${goos}/${goarch} in artifacts.json" >&2; exit 1; }
   # goreleaser paths are relative to the working directory it ran in (repo root).

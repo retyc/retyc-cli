@@ -61,7 +61,7 @@ goreleaser-full:
 ## Quick local release: linux/amd64 only, no signature (as the CI package job)
 goreleaser-quick:
 	@tmp=$$(mktemp) && trap 'rm -f "$$tmp"' EXIT && \
-	yq '.builds[0].goos = ["linux"] | .builds[0].goarch = ["amd64"]' .goreleaser.yaml >"$$tmp" && \
+	yq '.builds[0].goos = ["linux"] | .builds[0].goarch = ["amd64"] | .dockers_v2[0].platforms = ["linux/amd64"]' .goreleaser.yaml >"$$tmp" && \
 	goreleaser release --snapshot --clean --skip=sign --config "$$tmp"
 
 ## Build the MCPB bundle (Claude Desktop extension) into dist/

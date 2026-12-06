@@ -10,9 +10,11 @@ on:
       - 'core/go.mod'
       - 'core/go.sum'
       - 'Dockerfile'
+      - '.goreleaser.yaml'
       - '.github/workflows/main.yml'
       - '.github/workflows/_ci.yml'
       - '.github/workflows/_docker.yml'
+      - '.github/actions/docker-context/**'
   pull_request:
     paths: *code_paths
 

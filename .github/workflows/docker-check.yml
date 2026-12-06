@@ -9,8 +9,9 @@ on:
     branches-ignore: [main, master]
     paths: &docker_paths
       - 'Dockerfile'
-      - '.dockerignore'
+      - '.goreleaser.yaml'
       - '.github/workflows/_docker.yml'
+      - '.github/actions/docker-context/**'
   pull_request:
     paths: *docker_paths
 

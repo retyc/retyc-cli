@@ -51,11 +51,12 @@ docker pull ghcr.io/retyc/retyc-cli:latest
 | `commit-<sha>` | One-off build of a single commit, GitHub Container Registry only — for testing only        |
 
 Images (except the dev one) are signed with [cosign](https://docs.sigstore.dev/), SBOM and
-provenance included:
+provenance included. A release image is signed by `release.yml` (`master` and
+`commit-<sha>` ones by `_docker.yml@refs/heads/<branch>`):
 
 ```sh
 cosign verify \
-  --certificate-identity 'https://github.com/retyc/retyc-cli/.github/workflows/_docker.yml@refs/tags/vX.Y.Z' \
+  --certificate-identity 'https://github.com/retyc/retyc-cli/.github/workflows/release.yml@refs/tags/vX.Y.Z' \
   --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
   retyc/retyc-cli:vX.Y.Z
 ```
@@ -65,5 +66,10 @@ cosign verify \
 `ghcr.io/retyc/retyc-cli-dev` is built without the `prod` tag (dev API default,
 `--insecure` available), for `linux/amd64` only and on GitHub Container Registry only.
 Tags: `vX.Y.Z` (each release, pre-releases included, never `latest`), `master` (head of
-the branch) and `commit-<sha>` (manual run). Locally:
-`docker build --build-arg BUILD_TAGS= --build-arg VERSION=v0.0.0-dev .`
+the branch) and `commit-<sha>` (manual run).
+
+## Building the images
+
+The Dockerfile does not compile: goreleaser builds the binaries and the images
+(`dockers_v2` in `.goreleaser.yaml`). Locally, `make goreleaser-quick` loads the amd64
+images, release and dev, tagged `<tag>-amd64`.

@@ -1,0 +1,62 @@
+name: Docker context
+description: >-
+  Builds the Linux binaries of one goreleaser build (snapshot, same flags as a
+  release) and lays them out as goreleaser's dockers_v2 does: the Dockerfile
+  next to <os>/<arch>/retyc.
+
+inputs:
+  id:
+    description: The goreleaser build id (retyc, retyc-dev)
+    required: true
+  version:
+    description: The version compiled in (`git describe`: the API refuses `dev`)
+    required: true
+
+outputs:
+  context:
+    description: The directory to give docker/build-push-action as context
+    value: ${{ steps.layout.outputs.context }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Go
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: go.mod
+        cache: true
+
+    # Linux only. GORELEASER_CURRENT_TAG: a v* tag, never the core/v* tag of
+    # the same commit (goreleaser refuses that version).
+    - name: GoReleaser config
+      shell: bash
+      run: |
+        yq '.builds[].goos = ["linux"]' .goreleaser.yaml > "$RUNNER_TEMP/goreleaser-docker.yaml"
+        echo "GORELEASER_CURRENT_TAG=$(git describe --tags --abbrev=0 --match 'v*')" >> "$GITHUB_ENV"
+
+    - name: GoReleaser (build)
+      uses: goreleaser/goreleaser-action@v7
+      with:
+        version: "~> v2"
+        args: build --snapshot --clean --skip=before --id ${{ inputs.id }} --config ${{ runner.temp }}/goreleaser-docker.yaml
+      env:
+        SNAPSHOT_VERSION: ${{ inputs.version }}
+
+    - name: Layout
+      id: layout
+      shell: bash
+      env:
+        BUILD_ID: ${{ inputs.id }}
+      run: |
+        ctx="$RUNNER_TEMP/docker-context-$BUILD_ID"
+        mkdir -p "$ctx"
+        cp Dockerfile "$ctx/"
+        jq -r --arg id "$BUILD_ID" \
+          '.[] | select(.type == "Binary" and .extra.ID == $id) | "\(.goos)/\(.goarch) \(.path)"' \
+          dist/artifacts.json |
+          while read -r platform path; do
+            mkdir -p "$ctx/$platform"
+            cp "$path" "$ctx/$platform/retyc"
+          done
+        find "$ctx" -type f
+        echo "context=$ctx" >> "$GITHUB_OUTPUT"
