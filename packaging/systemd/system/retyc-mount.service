@@ -26,7 +26,7 @@
 
 [Unit]
 Description=RETYC storage space mount (machine account)
-Documentation=https://github.com/retyc/retyc-cli/blob/master/doc/retycfs.md
+Documentation=https://retycfs.com https://github.com/retyc/retyc-cli/blob/master/doc/retycfs.md
 Wants=network-online.target
 After=network-online.target
 

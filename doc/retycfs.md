@@ -2,7 +2,7 @@
 
 `retyc fs mount` mounts your storage spaces as a local folder (Linux only; elsewhere use
 [WebDAV](webdav.md)). Files are encrypted and decrypted locally: the Retyc servers never
-see plaintext.
+see plaintext. Overview: <https://retycfs.com>.
 
 ```sh
 mkdir -p ~/dr

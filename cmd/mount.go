@@ -111,7 +111,9 @@ operations as they happen (by inode number, never by name).
 
 Example:
   mkdir -p ~/dr
-  RETYC_KEY_PASSPHRASE=your-passphrase retyc fs mount retyc://<space-id> ~/dr`,
+  RETYC_KEY_PASSPHRASE=your-passphrase retyc fs mount retyc://<space-id> ~/dr
+
+More about RetycFS: https://retycfs.com`,
 	// Arguments are checked in RunE, where both forms are told apart.
 	Args: cobra.ArbitraryArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {

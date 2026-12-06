@@ -9,7 +9,7 @@
 # Retyc CLI
 
 > Official command-line interface for [Retyc](https://retyc.com) - send transfers and manage storage spaces directly from
-> your terminal. With **[RetycFS](doc/retycfs.md)**, mount your storage spaces as a local folder on Linux. Also runs as a
+> your terminal. With **[RetycFS](https://retycfs.com)**, mount your storage spaces as a local folder on Linux. Also runs as a
 > local **[MCP server](doc/mcp.md)**: connect your AI agent and control Retyc in plain language.
 
 <img src=".media/demo_0.0.2.gif" width="500" alt="Retyc CLI demo" />
@@ -128,7 +128,7 @@ retyc fs mount retyc://<space-id> ~/retyc      # one space, the root of ~/retyc
 retyc fs mount --all ~/retyc                   # or every space, one folder each
 ```
 
-Full guide: [doc/retycfs.md](doc/retycfs.md)
+Full guide: [doc/retycfs.md](doc/retycfs.md) · Website: <https://retycfs.com>
 
 ---
 

@@ -22,7 +22,7 @@
 
 [Unit]
 Description=RETYC storage space mount
-Documentation=https://github.com/retyc/retyc-cli/blob/master/doc/retycfs.md
+Documentation=https://retycfs.com https://github.com/retyc/retyc-cli/blob/master/doc/retycfs.md
 
 [Service]
 Type=exec
