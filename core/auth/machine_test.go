@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -214,5 +215,69 @@ func TestMachineTokenDefaultLifetime(t *testing.T) {
 	}
 	if n.Load() != 1 {
 		t.Errorf("requests = %d, want 1", n.Load())
+	}
+}
+
+func TestMachineTokenContext(t *testing.T) {
+	var count atomic.Int32
+	src, _, _ := newTestMachineSource(t, okHandler(&count))
+
+	// A canceled context stops the request it would start.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := src.TokenContext(ctx); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled: err = %v, want context.Canceled", err)
+	}
+
+	tok, err := src.TokenContext(context.Background())
+	if err != nil || tok.AccessToken != "at-secret" {
+		t.Fatalf("TokenContext = %v, %v", tok, err)
+	}
+	// A cached token is answered whatever the context.
+	if tok, err := src.TokenContext(ctx); err != nil || tok.AccessToken != "at-secret" || count.Load() != 1 {
+		t.Errorf("cached: %v, %v, %d requests", tok, err, count.Load())
+	}
+}
+
+// A caller that waits on another one's request gets its token, whatever its
+// own context: the request is not its to cancel.
+func TestMachineTokenContextWaiter(t *testing.T) {
+	var count atomic.Int32
+	entered, release := make(chan struct{}), make(chan struct{})
+	src, _, _ := newTestMachineSource(t, func(w http.ResponseWriter, r *http.Request) {
+		if count.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+		okHandler(&atomic.Int32{})(w, r)
+	})
+
+	first := make(chan error, 1)
+	go func() {
+		_, err := src.TokenContext(context.Background())
+		first <- err
+	}()
+	<-entered // the first caller holds the source's mutex
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	waiter := make(chan error, 1)
+	go func() {
+		tok, err := src.TokenContext(ctx)
+		if err == nil && tok.AccessToken != "at-secret" {
+			err = errors.New("unexpected token " + tok.AccessToken)
+		}
+		waiter <- err
+	}()
+	close(release)
+
+	if err := <-first; err != nil {
+		t.Fatalf("first caller: %v", err)
+	}
+	if err := <-waiter; err != nil {
+		t.Errorf("waiter with a canceled context: %v", err)
+	}
+	if n := count.Load(); n != 1 {
+		t.Errorf("%d token requests, want 1", n)
 	}
 }

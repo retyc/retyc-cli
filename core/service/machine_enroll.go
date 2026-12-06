@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/retyc/retyc-cli/core/api"
 	"github.com/retyc/retyc-cli/core/config"
@@ -70,13 +72,91 @@ type EnrollEvent struct {
 	ClientID       string
 }
 
+// MaxMachineNameLen bounds EnrollParams.DisplayName and ClusterUID, in
+// characters.
+const MaxMachineNameLen = 63
+
+// uuidRE matches the textual form of a UUID (see IsUUID).
+var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// IsUUID reports whether s is the textual form of a UUID, in either case:
+// the IDs of organizations, machines and enrollments.
+func IsUUID(s string) bool { return uuidRE.MatchString(s) }
+
+// EnrollParamError is the error of ValidateEnrollParams: Field, the name of
+// the EnrollParams field at fault, then Problem. It wraps
+// config.ErrMachineConfig. The CLI renders Field as its flag.
+type EnrollParamError struct {
+	Field   string
+	Problem string
+}
+
+func (e *EnrollParamError) Error() string { return e.Field + " " + e.Problem }
+
+// Unwrap returns config.ErrMachineConfig.
+func (e *EnrollParamError) Unwrap() error { return config.ErrMachineConfig }
+
+// ValidateEnrollParams checks p before any network call and returns it
+// normalized: OrganizationID a UUID, sent in lower case (the API answers
+// UUIDs so, the answers compare equal); Dir not empty; DisplayName 1 to
+// MaxMachineNameLen characters without NUL; ClusterUID, when set, at most
+// MaxMachineNameLen characters. An empty DisplayName is refused: see
+// DefaultMachineName. Enroll calls it.
+func ValidateEnrollParams(p EnrollParams) (EnrollParams, error) {
+	bad := func(field, problem string) (EnrollParams, error) {
+		return p, &EnrollParamError{Field: field, Problem: problem}
+	}
+	if !IsUUID(p.OrganizationID) {
+		return bad("OrganizationID", "must be an organization UUID")
+	}
+	if p.Dir == "" {
+		return bad("Dir", "is required")
+	}
+	if n := utf8.RuneCountInString(p.DisplayName); n < 1 || n > MaxMachineNameLen ||
+		strings.ContainsRune(p.DisplayName, 0) {
+		return bad("DisplayName", fmt.Sprintf("must be 1 to %d characters, without NUL", MaxMachineNameLen))
+	}
+	if p.ClusterUID != nil && utf8.RuneCountInString(*p.ClusterUID) > MaxMachineNameLen {
+		return bad("ClusterUID", fmt.Sprintf("must be at most %d characters", MaxMachineNameLen))
+	}
+	p.OrganizationID = strings.ToLower(p.OrganizationID)
+
+	return p, nil
+}
+
+// DefaultMachineName returns the host name cut to MaxMachineNameLen
+// characters: the display name of a machine whose caller gives none.
+func DefaultMachineName() (string, error) {
+	host, err := os.Hostname()
+	if err != nil {
+		return "", err
+	}
+	if r := []rune(host); len(r) > MaxMachineNameLen {
+		host = string(r[:MaxMachineNameLen])
+	}
+
+	return host, nil
+}
+
 // Enroll runs the machine enrollment in p.Dir (see the state table in the
 // design spec). emit is required and is called synchronously: pending once per
 // run, then approved, denied or expired. Keys are written before any API
-// call and never regenerated; client is anonymous.
+// call and never regenerated; client is anonymous. p goes through
+// ValidateEnrollParams, an empty DisplayName first replaced by
+// DefaultMachineName.
 func Enroll(ctx context.Context, client *api.Client, p EnrollParams, emit func(EnrollEvent)) error {
-	if p.Dir == "" || p.OrganizationID == "" {
-		return fmt.Errorf("%w: enrollment needs an organization and an output directory", config.ErrMachineConfig)
+	if p.DisplayName == "" {
+		name, err := DefaultMachineName()
+		if err != nil {
+			return &EnrollParamError{
+				Field: "DisplayName", Problem: fmt.Sprintf("is empty and the host name cannot be read: %v", err),
+			}
+		}
+		p.DisplayName = name
+	}
+	p, err := ValidateEnrollParams(p)
+	if err != nil {
+		return err
 	}
 	if p.Now == nil {
 		p.Now = time.Now

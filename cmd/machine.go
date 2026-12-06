@@ -4,11 +4,9 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
-	"regexp"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -18,12 +16,6 @@ import (
 	"github.com/retyc/retyc-cli/core/ui"
 	"github.com/retyc/retyc-cli/pkg/cliconfig"
 )
-
-// maxMachineNameLen bounds --name and --cluster-uid, in characters.
-const maxMachineNameLen = 63
-
-// uuidRE matches the textual form of a UUID.
-var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // machineCmd groups the machine account commands. It must not carry a
 // PersistentPreRun(E): cobra runs only the closest one, so it would mask the
@@ -69,43 +61,47 @@ func init() {
 	rootCmd.AddCommand(machineCmd)
 }
 
+// enrollFlags names the flag of each field of service.EnrollParams, for the
+// errors of service.ValidateEnrollParams.
+var enrollFlags = map[string]string{
+	"OrganizationID": "--org",
+	"Dir":            "--output-dir",
+	"DisplayName":    "--name",
+	"ClusterUID":     "--cluster-uid",
+}
+
 // enrollParams validates the flags before any network call.
 func enrollParams(cmd *cobra.Command) (service.EnrollParams, error) {
-	var p service.EnrollParams
-	bad := func(format string, a ...any) error {
-		return fmt.Errorf("%w: %s", config.ErrMachineConfig, fmt.Sprintf(format, a...))
-	}
-	if !uuidRE.MatchString(enrollOrg) {
-		return p, bad("--org must be an organization UUID")
-	}
-	if enrollOutputDir == "" {
-		return p, bad("--output-dir is required")
-	}
-	name := enrollName
-	if !cmd.Flags().Changed("name") {
-		host, err := os.Hostname()
-		if err != nil {
-			return p, bad("cannot read the host name, pass --name: %v", err)
-		}
-		if r := []rune(host); len(r) > maxMachineNameLen {
-			host = string(r[:maxMachineNameLen])
-		}
-		name = host
-	}
-	if n := utf8.RuneCountInString(name); n < 1 || n > maxMachineNameLen || strings.ContainsRune(name, 0) {
-		return p, bad("--name must be 1 to %d characters, without NUL", maxMachineNameLen)
-	}
-	// The API answers UUIDs in lower case: send it so, the answers compare equal.
-	p = service.EnrollParams{OrganizationID: strings.ToLower(enrollOrg), Dir: enrollOutputDir, DisplayName: name}
+	p := service.EnrollParams{OrganizationID: enrollOrg, Dir: enrollOutputDir, DisplayName: enrollName}
 	if enrollClusterUID != "" {
-		if utf8.RuneCountInString(enrollClusterUID) > maxMachineNameLen {
-			return p, bad("--cluster-uid must be at most %d characters", maxMachineNameLen)
-		}
 		uid := enrollClusterUID
 		p.ClusterUID = &uid
 	}
+	if !cmd.Flags().Changed("name") {
+		host, err := service.DefaultMachineName()
+		if err != nil {
+			return p, fmt.Errorf("%w: cannot read the host name, pass --name: %w", config.ErrMachineConfig, err)
+		}
+		p.DisplayName = host
+	}
+	p, err := service.ValidateEnrollParams(p)
+	if err != nil {
+		return p, enrollFlagError(err)
+	}
 
 	return p, nil
+}
+
+// enrollFlagError renders an error of service.ValidateEnrollParams with the
+// flag of its field.
+func enrollFlagError(err error) error {
+	if pe, ok := errors.AsType[*service.EnrollParamError](err); ok {
+		if flag, ok := enrollFlags[pe.Field]; ok {
+			return fmt.Errorf("%w: %s %s", config.ErrMachineConfig, flag, pe.Problem)
+		}
+	}
+
+	return err
 }
 
 func runMachineEnroll(cmd *cobra.Command, _ []string) error {

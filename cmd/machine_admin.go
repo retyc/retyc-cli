@@ -16,6 +16,7 @@ import (
 
 	"github.com/retyc/retyc-cli/core/api"
 	"github.com/retyc/retyc-cli/core/config"
+	"github.com/retyc/retyc-cli/core/service"
 	"github.com/retyc/retyc-cli/core/ui"
 )
 
@@ -164,8 +165,8 @@ machine is lost (--yes accepts it).`,
 		name, _ := cmd.Flags().GetString("name")
 		want, _ := cmd.Flags().GetString("fingerprint")
 		yes, _ := cmd.Flags().GetBool("yes")
-		if cmd.Flags().Changed("name") && (name == "" || len([]rune(name)) > maxMachineNameLen) {
-			return fmt.Errorf("--name must be 1 to %d characters", maxMachineNameLen)
+		if cmd.Flags().Changed("name") && (name == "" || len([]rune(name)) > service.MaxMachineNameLen) {
+			return fmt.Errorf("--name must be 1 to %d characters", service.MaxMachineNameLen)
 		}
 
 		client, err := newMachineAdminClient(ctx)
@@ -264,7 +265,7 @@ not purged yet included; disable it instead to cut its access.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx := cmd.Context()
-		if !uuidRE.MatchString(args[0]) {
+		if !service.IsUUID(args[0]) {
 			return fmt.Errorf("invalid machine id %q: see `retyc machine ls`", args[0])
 		}
 		client, err := newMachineAdminClient(ctx)
@@ -310,7 +311,7 @@ func newMachineToggleCmd(enable bool) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			if !uuidRE.MatchString(args[0]) {
+			if !service.IsUUID(args[0]) {
 				return fmt.Errorf("invalid machine id %q: see `retyc machine ls`", args[0])
 			}
 			client, err := newMachineAdminClient(ctx)

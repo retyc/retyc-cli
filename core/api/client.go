@@ -135,7 +135,7 @@ func New(baseURL, userAgent string, tokSource oauth2.TokenSource, insecure bool,
 		// The token goes to the API only, never where a redirect leads.
 		inner = &originTransport{
 			origin: baseOrigin(baseURL),
-			auth:   &oauth2.Transport{Source: tokSource, Base: base},
+			auth:   &tokenTransport{src: tokSource, base: base},
 			plain:  base,
 		}
 	}
