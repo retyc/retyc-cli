@@ -578,3 +578,46 @@ func TestGenerateMachineKeysRemovesSigningKeyOnFailure(t *testing.T) {
 		t.Errorf("client.key left behind: %v", err)
 	}
 }
+
+func TestValidateEnrollParams(t *testing.T) {
+	const org = "0F8FAD5B-D9CB-469F-A165-70867728950E"
+	long := strings.Repeat("é", MaxMachineNameLen+1)
+	longest := strings.Repeat("é", MaxMachineNameLen)
+	uid := func(s string) *string { return &s }
+	for name, c := range map[string]struct {
+		p     EnrollParams
+		field string
+	}{
+		"ok":           {EnrollParams{OrganizationID: org, Dir: "d", DisplayName: longest}, ""},
+		"ok cluster":   {EnrollParams{OrganizationID: org, Dir: "d", DisplayName: "n", ClusterUID: uid("c")}, ""},
+		"org":          {EnrollParams{OrganizationID: "nope", Dir: "d", DisplayName: "n"}, "OrganizationID"},
+		"dir":          {EnrollParams{OrganizationID: org, DisplayName: "n"}, "Dir"},
+		"empty name":   {EnrollParams{OrganizationID: org, Dir: "d"}, "DisplayName"},
+		"long name":    {EnrollParams{OrganizationID: org, Dir: "d", DisplayName: long}, "DisplayName"},
+		"NUL":          {EnrollParams{OrganizationID: org, Dir: "d", DisplayName: "a\x00b"}, "DisplayName"},
+		"long cluster": {EnrollParams{OrganizationID: org, Dir: "d", DisplayName: "n", ClusterUID: uid(long)}, "ClusterUID"},
+	} {
+		got, err := ValidateEnrollParams(c.p)
+		if c.field == "" {
+			if err != nil || got.OrganizationID != strings.ToLower(org) {
+				t.Errorf("%s: %+v, %v", name, got, err)
+			}
+
+			continue
+		}
+		var pe *EnrollParamError
+		if !errors.As(err, &pe) || pe.Field != c.field || !errors.Is(err, config.ErrMachineConfig) {
+			t.Errorf("%s: err = %v, want a %s error wrapping ErrMachineConfig", name, err, c.field)
+		}
+	}
+}
+
+func TestDefaultMachineName(t *testing.T) {
+	name, err := DefaultMachineName()
+	if err != nil {
+		t.Skip(err)
+	}
+	if n := len([]rune(name)); n > MaxMachineNameLen {
+		t.Errorf("DefaultMachineName has %d characters", n)
+	}
+}
