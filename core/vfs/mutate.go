@@ -72,7 +72,7 @@ func (fs *FS) Mkdir(ctx context.Context, dataroomID, path string) (Node, error) 
 		fs.InvalidateSubtree(dataroomID, parentPath)
 
 		return Node{}, as(ErrNotExist, err)
-	case errors.Is(err, api.ErrConflict):
+	case nameConflict(err):
 		fs.nameTaken(dataroomID, parentPath, dirName, false)
 
 		return Node{}, as(ErrExist, err)
@@ -185,7 +185,7 @@ func (fs *FS) Symlink(ctx context.Context, dataroomID, path, target string) (Nod
 		fs.InvalidateSubtree(dataroomID, parentPath)
 
 		return Node{}, as(ErrNotExist, err)
-	case errors.Is(err, api.ErrConflict):
+	case nameConflict(err):
 		fs.nameTaken(dataroomID, parentPath, name, false)
 
 		return Node{}, as(ErrExist, err)
@@ -362,7 +362,7 @@ func (fs *FS) Rename(ctx context.Context, dataroomID, oldPath, newPath string, r
 		err = staleErr
 	}
 	if err != nil {
-		if errors.Is(err, api.ErrConflict) {
+		if nameConflict(err) {
 			// A genuine conflict: the destination exists, whatever the cache
 			// said of it.
 			fs.nameTaken(dataroomID, newParent, newName, isReplaceFolder(err))
@@ -380,7 +380,7 @@ func (fs *FS) Rename(ctx context.Context, dataroomID, oldPath, newPath string, r
 // renameError gives a refused rename its sentinel: a 409 is a destination
 // that exists, or a folder a replace cannot remove.
 func renameError(err error) error {
-	if !errors.Is(err, api.ErrConflict) {
+	if !nameConflict(err) {
 		return err
 	}
 	if isReplaceFolder(err) {
@@ -658,7 +658,7 @@ func (fs *FS) Copy(
 	}
 	if err != nil {
 		switch {
-		case errors.Is(err, api.ErrConflict):
+		case nameConflict(err):
 			// The destination exists, whatever the cache said of it.
 			fs.nameTaken(dataroomID, dstParent, dstName, false)
 		case errors.Is(err, api.ErrNotFound):
@@ -706,7 +706,7 @@ func copyNameHeld(err error) bool {
 // (see isStorageExceeded: the API has other 400s).
 func copyError(err error) error {
 	switch {
-	case errors.Is(err, api.ErrConflict):
+	case nameConflict(err):
 		return as(ErrExist, err)
 	case errors.Is(err, api.ErrNotFound):
 		return as(ErrNotExist, err)

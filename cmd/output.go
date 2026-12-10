@@ -260,6 +260,16 @@ type dataroomInfoJSON struct {
 	Users    []api.DataroomUser `json:"users"`
 }
 
+// dataroomRestoreJSON is the JSON shape of `retyc space snapshot restore`.
+// RestoreStatus is "restoring" or "failed", null once the restore is over.
+type dataroomRestoreJSON struct {
+	ID               string  `json:"id"`
+	Title            string  `json:"title"`
+	SnapshotID       string  `json:"snapshot_id"`
+	SourceDataroomID string  `json:"source_dataroom_id"`
+	RestoreStatus    *string `json:"restore_status"`
+}
+
 // — Admin ————————————————————————————————————————————————————————————————————————
 
 type adminOrgInfoJSON struct {

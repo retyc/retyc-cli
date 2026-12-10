@@ -451,17 +451,80 @@ var adminDataroomRmCmd = &cobra.Command{
 	},
 }
 
+var adminDataroomSnapshotCmd = &cobra.Command{
+	Use:   "snapshot",
+	Short: "List and delete the snapshots of a storage space (they are taken and restored from the app)",
+}
+
+var adminDataroomSnapshotLsCmd = &cobra.Command{
+	Use:   "ls <space_id>",
+	Short: "List the snapshots of a storage space",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		_, client, err := newAdminClient()
+		if err != nil {
+			return err
+		}
+		var snaps []api.DataroomSnapshot
+		for page := 1; ; page++ {
+			p, err := client.AdminListDataroomSnapshots(cmd.Context(), args[0], page)
+			if err != nil {
+				return adminErrHint(err)
+			}
+			snaps = append(snaps, p.Items...)
+			if page >= p.Pages {
+				break
+			}
+		}
+
+		return printSnapshots(snaps)
+	},
+}
+
+var adminDataroomSnapshotRmCmd = &cobra.Command{
+	Use:   "rm <space_id> <snapshot_id>",
+	Short: "Delete a snapshot of a storage space",
+	Args:  cobra.ExactArgs(2),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		yes, _ := cmd.Flags().GetBool("yes")
+		_, client, err := newAdminClient()
+		if err != nil {
+			return err
+		}
+		ok, err := confirm(fmt.Sprintf("Delete snapshot %s of storage space %s?", args[1], args[0]), yes)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			fmt.Fprintln(os.Stderr, "Aborted.")
+
+			return nil
+		}
+		if err := client.AdminDeleteDataroomSnapshot(cmd.Context(), args[0], args[1]); err != nil {
+			return adminErrHint(err)
+		}
+		if jsonOutput {
+			return printJSON(idStatusJSON{ID: args[1], Status: "deleted"})
+		}
+		fmt.Printf("Snapshot %s deleted.\n", args[1])
+
+		return nil
+	},
+}
+
 func init() {
 	adminDataroomLsCmd.Flags().String("user", "", "Filter by owner user ID")
 	adminDataroomDownloadCmd.Flags().StringP("output", "o", ".", "Output directory")
 	adminDataroomUserRmCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
 	adminDataroomRmCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
+	adminDataroomSnapshotRmCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
 
 	adminDataroomUserCmd.AddCommand(adminDataroomUserRmCmd)
+	adminDataroomSnapshotCmd.AddCommand(adminDataroomSnapshotLsCmd, adminDataroomSnapshotRmCmd)
 	adminDataroomCmd.AddCommand(
 		adminDataroomLsCmd, adminDataroomInfoCmd, adminDataroomActivityCmd,
 		adminDataroomNodesCmd, adminDataroomDownloadCmd, adminDataroomChownCmd,
-		adminDataroomUserCmd, adminDataroomRekeyCmd, adminDataroomRmCmd,
+		adminDataroomUserCmd, adminDataroomRekeyCmd, adminDataroomSnapshotCmd, adminDataroomRmCmd,
 	)
 	adminCmd.AddCommand(adminDataroomCmd)
 }

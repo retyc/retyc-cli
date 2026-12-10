@@ -24,7 +24,7 @@ func TestBuildMCPBManifest_VersionAndTools(t *testing.T) {
 	}
 	// Exact count so that adding or removing a tool is a conscious decision
 	// (the manifest tools array is reviewed during directory submission).
-	const wantToolCount = 24
+	const wantToolCount = 28
 	if len(tools) != wantToolCount {
 		t.Errorf("tools length = %d, want %d (update wantToolCount if the tool set changed on purpose)",
 			len(tools), wantToolCount)

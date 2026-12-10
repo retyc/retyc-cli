@@ -225,7 +225,8 @@ func TestHandleCopy_Refusals(t *testing.T) {
 
 // A copy the API refuses for a resource gone answers by the resource the code
 // names: the destination folder is a 409 (RFC 4918 §9.8.5), the source a 404.
-// Without a code it cannot tell, and stays a 404.
+// Without a code it cannot tell, and stays a 404. A space being restored is a
+// 403.
 func TestHandleCopy_GoneResource(t *testing.T) {
 	for _, tc := range []struct {
 		status int
@@ -236,6 +237,9 @@ func TestHandleCopy_GoneResource(t *testing.T) {
 		{http.StatusNotFound, api.CodeParentNotFound, http.StatusConflict},
 		{http.StatusGone, api.CodeNodeDeleted, http.StatusNotFound},
 		{http.StatusNotFound, "", http.StatusNotFound},
+		// A storage space being restored refuses every write: 403, not a
+		// name taken (409).
+		{http.StatusConflict, api.CodeDataroomNotRestored, http.StatusForbidden},
 	} {
 		fake := &lot2API{t: t, copyGone: tc.status, copyGoneCode: tc.code}
 		fs := newLot2FS(t, fake)

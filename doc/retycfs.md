@@ -20,7 +20,9 @@ The command stays in the foreground until unmounted. It needs:
 - an empty directory as mount point.
 
 The mount is read-write; `--read-only` refuses every change, and so does a storage space you
-may only read. The `.deb` and `.rpm` packages ship example systemd units in
+may only read, or whose restore from a snapshot failed. A storage space still being
+restored is mounted read-write: its changes fail with `Read-only file system` until the
+copy is over. The `.deb` and `.rpm` packages ship example systemd units in
 `/usr/share/doc/retyc/examples/systemd/`: [`system/`](../packaging/systemd/system/retyc-mount.service)
 (server, machine account) and [`user/`](../packaging/systemd/user/retyc-mount.service)
 (your own account).

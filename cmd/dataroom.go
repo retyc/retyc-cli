@@ -308,6 +308,20 @@ var dataroomInfoCmd = &cobra.Command{
 			}
 			fmt.Printf("Versioning: %s\n", versioning)
 		}
+		if dr := info.Dataroom; dr.SourceSnapshotID != nil {
+			restore := "done"
+			if dr.RestoreStatus != nil {
+				restore = *dr.RestoreStatus
+			}
+			fmt.Printf("Restored from snapshot: %s (%s)\n", *dr.SourceSnapshotID, restore)
+		}
+		if n := info.Dataroom.SnapshotsCount; n != nil {
+			fmt.Printf("Snapshots: %d", *n)
+			if e := info.Dataroom.SnapshotsEnabled; e != nil && !*e {
+				fmt.Print(" (not in the owner's plan)")
+			}
+			fmt.Println()
+		}
 
 		if info.Stats != nil {
 			fmt.Printf("\nFiles:   %d · %s (encrypted)\n", info.Stats.FilesCount, ui.FormatSize(info.Stats.FilesEncryptedSize))

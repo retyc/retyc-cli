@@ -303,6 +303,10 @@ func parseIfConditions(s string) ([]webdav.Condition, bool) {
 func copyErrorStatus(err error) int {
 	var httpErr *api.HTTPError
 	switch {
+	case errors.Is(err, vfs.ErrForbidden):
+		// Before the conflict: a dataroom being restored refuses with a 409
+		// that vfs classifies read-only and forbidden.
+		return http.StatusForbidden
 	case errors.Is(err, api.ErrConflict):
 		return http.StatusConflict
 	case errors.Is(err, api.ErrNotFound):
@@ -312,8 +316,6 @@ func copyErrorStatus(err error) int {
 	case errors.Is(err, vfs.ErrStorageExceeded):
 		// The copy exceeds the storage (a 400 of the API).
 		return http.StatusInsufficientStorage
-	case errors.Is(err, vfs.ErrForbidden):
-		return http.StatusForbidden
 	case errors.As(err, &httpErr):
 		switch httpErr.Status {
 		case http.StatusServiceUnavailable:

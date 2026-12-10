@@ -46,6 +46,18 @@ const (
 	// CodeMachineOtherOrganization: a machine account was added to a dataroom
 	// of another organization.
 	CodeMachineOtherOrganization = "MACHINE_OTHER_ORGANIZATION"
+	// CodeNodeNameSaltMissing: a dataroom that predates the name salts
+	// cannot be snapshotted. The other codes below are those of snapshots
+	// and restores.
+	CodeNodeNameSaltMissing       = "NODE_NAME_SALT_MISSING"
+	CodeSnapshotNotFound          = "SNAPSHOT_NOT_FOUND"
+	CodeSnapshotNameTaken         = "SNAPSHOT_NAME_TAKEN"
+	CodeSnapshotsLimit            = "SNAPSHOTS_LIMIT"
+	CodeSnapshotsNotInPlan        = "SNAPSHOTS_NOT_IN_PLAN"
+	CodeSnapshotRestoring         = "SNAPSHOT_RESTORING"
+	CodeDataroomNotRestored       = "DATAROOM_NOT_RESTORED"
+	CodeRestoreCapacityTooSmall   = "RESTORE_CAPACITY_TOO_SMALL"
+	CodeRestoreSessionKeyMismatch = "RESTORE_SESSION_KEY_MISMATCH"
 )
 
 // ErrorCode returns the X-Error-Code of the HTTPError in err's chain, or ""
