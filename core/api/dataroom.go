@@ -52,6 +52,24 @@ type Dataroom struct {
 	// Only the detail (GET /dataroom/{id}) reports it: nil in the list, and on
 	// an API that predates it. Read it through CanWrite.
 	Writable *bool `json:"writable,omitempty"`
+	// SourceSnapshotID is the snapshot the dataroom was restored from, nil
+	// when it was not restored (the snapshot may have been deleted since).
+	SourceSnapshotID *string `json:"source_snapshot_id,omitempty"`
+	// RestoreStatus is RestoreStatusRestoring while the chunks of the
+	// snapshot are being copied, RestoreStatusFailed when the copy gave up,
+	// nil when done or never restored. The dataroom is read-only while set.
+	RestoreStatus *string `json:"restore_status,omitempty"`
+	// SnapshotsEnabled (the owner's plan allows taking snapshots) and
+	// SnapshotsCount are only reported by the detail, nil elsewhere and on an
+	// API that predates snapshots.
+	SnapshotsEnabled *bool `json:"snapshots_enabled,omitempty"`
+	SnapshotsCount   *int  `json:"snapshots_count,omitempty"`
+}
+
+// Restoring reports whether the dataroom is being restored from a snapshot,
+// or its restore failed: either way it refuses writes.
+func (d *Dataroom) Restoring() bool {
+	return d.RestoreStatus != nil && *d.RestoreStatus != ""
 }
 
 // DataroomLabel is the public shape of an organization label.
@@ -65,10 +83,11 @@ type DataroomLabel struct {
 // RoleViewer is the role that may read a dataroom and change nothing in it.
 const RoleViewer = "viewer"
 
-// CanWrite reports whether the owner's plan allows writes: true unless the
-// API says otherwise, so an API that does not tell refuses nothing.
+// CanWrite reports whether writes are allowed: the owner's plan allows them
+// and no restore is running or failed. True unless the API says otherwise, so
+// an API that does not tell refuses nothing.
 func (d *Dataroom) CanWrite() bool {
-	return d.Writable == nil || *d.Writable
+	return (d.Writable == nil || *d.Writable) && !d.Restoring()
 }
 
 // Versioning reports whether the dataroom keeps every version of a file.
@@ -101,6 +120,9 @@ type DataroomStats struct {
 	// StorageFree is capacity minus used, or the owner's plan remainder when
 	// unbounded; never negative.
 	StorageFree int64 `json:"storage_free,omitempty"`
+	// SnapshotsCount is the number of snapshots the dataroom holds, nil on an
+	// API that predates snapshots.
+	SnapshotsCount *int `json:"snapshots_count,omitempty"`
 }
 
 // DataroomUser is a member of a dataroom with their role and encryption keys.

@@ -1031,6 +1031,113 @@ func registerDataroomTools(srv *server.MCPServer) {
 			return mcp.NewToolResultText(`{"ok":true}`), nil
 		},
 	)
+
+	registerSnapshotTools(srv)
+}
+
+// registerSnapshotTools adds the space_snapshot_* tools.
+func registerSnapshotTools(srv *server.MCPServer) {
+	srv.AddTool(
+		mcp.NewTool("space_snapshot_list",
+			mcp.WithTitleAnnotation("List storage space snapshots"),
+			mcp.WithDescription("List the snapshots of a storage space (owner or admin of the space)"),
+			mcp.WithReadOnlyHintAnnotation(true),
+			mcp.WithString("space_id", mcp.Required(), mcp.Description("Storage space ID")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			_, client, err := newAPIClient(ctx)
+			if err != nil {
+				return toolErr(err)
+			}
+			snaps, err := service.ListDataroomSnapshots(ctx, client, req.GetString("space_id", ""))
+			if err != nil {
+				return toolErr(err)
+			}
+
+			return mcp.NewToolResultText(toJSON(newItemsJSON(snaps))), nil
+		},
+	)
+
+	srv.AddTool(
+		mcp.NewTool("space_snapshot_create",
+			mcp.WithTitleAnnotation("Snapshot storage space"),
+			mcp.WithDescription("Take a snapshot of a storage space, to restore it later into a new storage space"),
+			mcp.WithReadOnlyHintAnnotation(false),
+			mcp.WithDestructiveHintAnnotation(false),
+			mcp.WithString("space_id", mcp.Required(), mcp.Description("Storage space ID")),
+			mcp.WithString("name", mcp.Required(), mcp.Description("Snapshot name, unique in the storage space")),
+			mcp.WithNumber("expires_days", mcp.Description(
+				"Days after which the snapshot is deleted, 1 to 3650 (default 0 = kept until deleted)")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			_, client, err := newAPIClient(ctx)
+			if err != nil {
+				return toolErr(err)
+			}
+			snap, err := service.CreateDataroomSnapshot(ctx, client,
+				req.GetString("space_id", ""), req.GetString("name", ""),
+				time.Duration(req.GetInt("expires_days", 0))*24*time.Hour)
+			if err != nil {
+				return toolErr(err)
+			}
+
+			return mcp.NewToolResultText(toJSON(snap)), nil
+		},
+	)
+
+	srv.AddTool(
+		mcp.NewTool("space_snapshot_delete",
+			mcp.WithTitleAnnotation("Delete storage space snapshot"),
+			mcp.WithDescription("Delete a snapshot of a storage space; the storage space itself is unchanged"),
+			mcp.WithReadOnlyHintAnnotation(false),
+			mcp.WithDestructiveHintAnnotation(true),
+			mcp.WithString("snapshot_id", mcp.Required(), mcp.Description("Snapshot ID")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			_, client, err := newAPIClient(ctx)
+			if err != nil {
+				return toolErr(err)
+			}
+			if err := service.DeleteDataroomSnapshot(ctx, client, req.GetString("snapshot_id", "")); err != nil {
+				return toolErr(err)
+			}
+
+			return mcp.NewToolResultText(`{"ok":true}`), nil
+		},
+	)
+
+	srv.AddTool(
+		mcp.NewTool("space_snapshot_restore",
+			mcp.WithTitleAnnotation("Restore storage space snapshot"),
+			mcp.WithDescription("Restore a snapshot into a new storage space, of which the user becomes the only "+
+				"member. The files are copied in the background: the new space is read-only while restore_status "+
+				"is \"restoring\" (see space_info)"),
+			mcp.WithReadOnlyHintAnnotation(false),
+			mcp.WithDestructiveHintAnnotation(false),
+			mcp.WithString("snapshot_id", mcp.Required(), mcp.Description("Snapshot ID")),
+			mcp.WithString("title", mcp.Required(), mcp.Description("Title of the new storage space")),
+		),
+		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			cfg, client, err := newAPIClient(ctx)
+			if err != nil {
+				return toolErr(err)
+			}
+			res, err := service.RestoreDataroomSnapshot(ctx, cfg, client,
+				req.GetString("snapshot_id", ""), req.GetString("title", ""), api.DataroomOptions{}, mcpPassphraseReader)
+			if err != nil {
+				return toolErr(err)
+			}
+			printWarnings(res.Warnings)
+			out := dataroomRestoreJSON{
+				ID: res.ID, Title: res.Title, SnapshotID: res.SnapshotID, SourceDataroomID: res.SourceDataroomID,
+			}
+			if res.RestoreStatus != "" {
+				out.RestoreStatus = &res.RestoreStatus
+			}
+
+			return mcp.NewToolResultText(toJSON(out)), nil
+		},
+	)
 }
 
 func init() {

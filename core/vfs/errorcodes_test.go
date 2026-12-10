@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/retyc/retyc-cli/core/api"
+	"github.com/retyc/retyc-cli/core/service"
 )
 
 // refuseCoded answers a refusal of the API, with its X-Error-Code when code is set.
@@ -253,7 +254,8 @@ func TestCopy_CodedGoneNamesTheResource(t *testing.T) {
 
 // — Read-only dataroom —————————————————————————————————————————————————————————
 
-// A 403 DATAROOM_READ_ONLY is ErrReadOnly on every write, in addition to
+// A 403 DATAROOM_READ_ONLY, and a 409 DATAROOM_NOT_RESTORED (a restore still
+// running or failed), are ErrReadOnly on every write, in addition to
 // ErrForbidden; a 403 without that code is ErrForbidden alone.
 func TestWrites_ReadOnlyDataroom(t *testing.T) {
 	ctx := context.Background()
@@ -282,17 +284,38 @@ func TestWrites_ReadOnlyDataroom(t *testing.T) {
 
 			return err
 		},
+		// Above SmallUploadMaxSize: node, then version and chunks.
+		"CreateChunked": func(fs *FS) error {
+			size := int64(service.SmallUploadMaxSize) + 1
+			_, err := fs.Create(ctx, "dr1", "/big.bin", size, time.Time{}, bytes.NewReader(make([]byte, size)))
+
+			return err
+		},
 	}
-	for _, code := range []string{api.CodeDataroomReadOnly, api.CodeRoleForbidden, ""} {
+	statusOf := func(code string) int {
+		if code == api.CodeDataroomNotRestored {
+			return http.StatusConflict
+		}
+
+		return http.StatusForbidden
+	}
+	for _, code := range []string{api.CodeDataroomReadOnly, api.CodeDataroomNotRestored, api.CodeRoleForbidden, ""} {
+		readOnlyCode := code == api.CodeDataroomReadOnly || code == api.CodeDataroomNotRestored
 		for label, write := range writes {
 			t.Run(label+"/"+code, func(t *testing.T) {
 				fake := &fakeAPI{reply: func(w http.ResponseWriter, call apiCall) bool {
-					if call.String() == "GET /dataroom/dr1/mime-types" {
+					switch {
+					case call.String() == "GET /dataroom/dr1/mime-types":
 						mimeTable(w, false)
 
 						return true
+					case call.String() == "GET /dataroom/dr1/nodes" && call.query.Has("name_hash"):
+						// Reads are allowed: a lookup finds no node of the name.
+						fmt.Fprint(w, `{"items":[],"total":0,"page":1,"pages":0}`)
+
+						return true
 					}
-					refuseCoded(w, http.StatusForbidden, code, "refused")
+					refuseCoded(w, statusOf(code), code, "refused")
 
 					return true
 				}}
@@ -302,12 +325,12 @@ func TestWrites_ReadOnlyDataroom(t *testing.T) {
 				if !errors.Is(err, ErrForbidden) {
 					t.Errorf("error = %v, want ErrForbidden", err)
 				}
-				if readOnly := errors.Is(err, ErrReadOnly); readOnly != (code == api.CodeDataroomReadOnly) {
+				if readOnly := errors.Is(err, ErrReadOnly); readOnly != readOnlyCode {
 					t.Errorf("error = %v, ErrReadOnly = %v", err, readOnly)
 				}
 				var httpErr *api.HTTPError
-				if !errors.As(err, &httpErr) || httpErr.Status != http.StatusForbidden {
-					t.Errorf("error = %v, want the 403 in the chain", err)
+				if !errors.As(err, &httpErr) || httpErr.Status != statusOf(code) {
+					t.Errorf("error = %v, want the API refusal in the chain", err)
 				}
 			})
 		}

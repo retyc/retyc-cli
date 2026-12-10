@@ -38,28 +38,28 @@ retyc --json user quota | jq .used_storage
 | `code`   | API refusals with a code   | The API's `X-Error-Code` header (`STORAGE_EXCEEDED`, ...), for finer cases       |
 | `detail` | API refusals with a detail | The API's wording: informative only, it may change                               |
 
-| `kind`               | Meaning                                                                                                              |
-|----------------------|----------------------------------------------------------------------------------------------------------------------|
-| `auth_required`      | No stored token, or the refresh token was rejected (exit code `77`)                                                  |
-| `config`             | Key passphrase missing or wrong, environment file refused (exit code `78`)                                           |
-| `lost_writes`        | `fs mount`: writes that did not reach the API before the unmount (exit code `75`)                                    |
-| `needs_yes`          | A confirmation is needed: pass `--yes`                                                                               |
-| `rate_limited`       | The API rate limit, after the client's own retries                                                                   |
-| `storage_exceeded`   | A write refused for lack of storage (storage space reservation or owner's plan): code `STORAGE_EXCEEDED`             |
-| `plan_exceeded`      | A reservation the owner's plan cannot hold (`space create` / `set --storage-capacity`): code `STORAGE_PLAN_EXCEEDED` |
-| `capacity_too_small` | A reservation below the API's minimum: code `STORAGE_CAPACITY_TOO_SMALL` (a 400; a 422 from an older API)            |
-| `capacity_shrink`    | A reservation made smaller than it is: it can only be enlarged: code `STORAGE_CAPACITY_SHRINK`                       |
-| `unauthenticated`    | The API answered 401                                                                                                 |
-| `forbidden`          | The API answered 403 (a viewer, a storage space over its plan)                                                       |
-| `not_found` / `gone` | The API answered 404 / 410                                                                                           |
-| `conflict`           | The API answered 409                                                                                                 |
-| `locked`             | The API answered 423                                                                                                 |
-| `cli_too_old`        | The API answered 426: this CLI is older than the minimum it accepts                                                  |
-| `invalid`            | Any other 400 or 422                                                                                                 |
-| `api_error`          | Any other refusal of the API                                                                                         |
-| `enrollment_expired` | `machine enroll`: the request expired unanswered (exit code `1`: run it again)                                       |
-| `enrollment_denied`  | `machine enroll`: an administrator refused the request (exit code `78`)                                              |
-| `error`              | Anything else (network, local file, argument)                                                                        |
+| `kind`               | Meaning                                                                                                                                                                                  |
+|----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `auth_required`      | No stored token, or the refresh token was rejected (exit code `77`)                                                                                                                      |
+| `config`             | Key passphrase missing or wrong, environment file refused (exit code `78`)                                                                                                               |
+| `lost_writes`        | `fs mount`: writes that did not reach the API before the unmount (exit code `75`)                                                                                                        |
+| `needs_yes`          | A confirmation is needed: pass `--yes`                                                                                                                                                   |
+| `rate_limited`       | The API rate limit, after the client's own retries                                                                                                                                       |
+| `storage_exceeded`   | A write refused for lack of storage (storage space reservation or owner's plan): code `STORAGE_EXCEEDED`                                                                                 |
+| `plan_exceeded`      | A reservation the owner's plan cannot hold (`space create` / `set --storage-capacity`): code `STORAGE_PLAN_EXCEEDED`                                                                     |
+| `capacity_too_small` | A reservation below the API's minimum: code `STORAGE_CAPACITY_TOO_SMALL` (a 400; a 422 from an older API), or below the size of the restored snapshot: code `RESTORE_CAPACITY_TOO_SMALL` |
+| `capacity_shrink`    | A reservation made smaller than it is: it can only be enlarged: code `STORAGE_CAPACITY_SHRINK`                                                                                           |
+| `unauthenticated`    | The API answered 401                                                                                                                                                                     |
+| `forbidden`          | The API answered 403 (a viewer, a storage space over its plan)                                                                                                                           |
+| `not_found` / `gone` | The API answered 404 / 410                                                                                                                                                               |
+| `conflict`           | The API answered 409                                                                                                                                                                     |
+| `locked`             | The API answered 423                                                                                                                                                                     |
+| `cli_too_old`        | The API answered 426: this CLI is older than the minimum it accepts                                                                                                                      |
+| `invalid`            | Any other 400 or 422                                                                                                                                                                     |
+| `api_error`          | Any other refusal of the API                                                                                                                                                             |
+| `enrollment_expired` | `machine enroll`: the request expired unanswered (exit code `1`: run it again)                                                                                                           |
+| `enrollment_denied`  | `machine enroll`: an administrator refused the request (exit code `78`)                                                                                                                  |
+| `error`              | Anything else (network, local file, argument)                                                                                                                                            |
 
 A `kind` is never renamed nor given another meaning; new ones may be added, so treat an
 unknown one as `error`.
@@ -117,23 +117,28 @@ files and folders. `retyc dataroom …` and `retyc admin dataroom …` remain al
 All paths use the `retyc://space-id/path` URI scheme.
 Glob patterns (`*`, `?`, `[...]`) are supported in remote paths.
 
-| Command                                                                                 | Description                                                        |
-|-----------------------------------------------------------------------------------------|--------------------------------------------------------------------|
-| `retyc space ls`                                                                        | List all your storage spaces                                       |
-| `retyc space ls retyc://<id>[/path]`                                                    | List nodes at a path (supports globs)                              |
-| `retyc space create --title <title> [--versioning=false] [--storage-capacity SIZE]`     | Create a new storage space                                         |
-| `retyc space info <id>`                                                                 | Show storage space details, stats and members                      |
-| `retyc space set <id> [--title T] [--versioning=true\|false] [--storage-capacity SIZE]` | Change title, versioning or storage capacity                       |
-| `retyc space cp <local…> retyc://<id>/<dest>`                                           | Upload files or directories                                        |
-| `retyc space cp retyc://<id>/<path> <local-dir>`                                        | Download a file                                                    |
-| `retyc space cp retyc://<id>/<src> retyc://<id>/<dst>`                                  | Copy a file on the server (same storage space, nothing downloaded) |
-| `retyc space mv retyc://<id>/<src> retyc://<id>/<dst>`                                  | Rename or move a node                                              |
-| `retyc space rm retyc://<id>`                                                           | Delete the entire storage space                                    |
-| `retyc space rm retyc://<id>/<path>`                                                    | Delete a node (supports globs)                                     |
-| `retyc space mkdir retyc://<id>/<path>`                                                 | Create a folder                                                    |
-| `retyc space user add <id> <email> [--role viewer\|editor\|admin]`                      | Add a member                                                       |
-| `retyc space user rm <id> <user-id>`                                                    | Remove a member                                                    |
-| `retyc space user chown <id> <user-id\|email> [--yes]`                                  | Transfer the ownership to an admin member (you become admin)       |
+| Command                                                                                                    | Description                                                           |
+|------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------|
+| `retyc space ls`                                                                                           | List all your storage spaces                                          |
+| `retyc space ls retyc://<id>[/path]`                                                                       | List nodes at a path (supports globs)                                 |
+| `retyc space create --title <title> [--versioning=false] [--storage-capacity SIZE]`                        | Create a new storage space                                            |
+| `retyc space info <id>`                                                                                    | Show storage space details, stats and members                         |
+| `retyc space set <id> [--title T] [--versioning=true\|false] [--storage-capacity SIZE]`                    | Change title, versioning or storage capacity                          |
+| `retyc space cp <local…> retyc://<id>/<dest>`                                                              | Upload files or directories                                           |
+| `retyc space cp retyc://<id>/<path> <local-dir>`                                                           | Download a file                                                       |
+| `retyc space cp retyc://<id>/<src> retyc://<id>/<dst>`                                                     | Copy a file on the server (same storage space, nothing downloaded)    |
+| `retyc space mv retyc://<id>/<src> retyc://<id>/<dst>`                                                     | Rename or move a node                                                 |
+| `retyc space rm retyc://<id>`                                                                              | Delete the entire storage space                                       |
+| `retyc space rm retyc://<id>/<path>`                                                                       | Delete a node (supports globs)                                        |
+| `retyc space mkdir retyc://<id>/<path>`                                                                    | Create a folder                                                       |
+| `retyc space user add <id> <email> [--role viewer\|editor\|admin]`                                         | Add a member                                                          |
+| `retyc space user rm <id> <user-id>`                                                                       | Remove a member                                                       |
+| `retyc space user chown <id> <user-id\|email> [--yes]`                                                     | Transfer the ownership to an admin member (you become admin)          |
+| `retyc space snapshot ls <id>`                                                                             | List the snapshots of a storage space                                 |
+| `retyc space snapshot create <id> <name> [--expires 30d]`                                                  | Take a snapshot (name unique in the storage space, optional lifetime) |
+| `retyc space snapshot info <snapshot-id>`                                                                  | Show a snapshot (name, counters, author)                              |
+| `retyc space snapshot rm <snapshot-id> [--yes]`                                                            | Delete a snapshot                                                     |
+| `retyc space snapshot restore <snapshot-id> --title T [--wait] [--versioning=…] [--storage-capacity SIZE]` | Restore a snapshot into a new storage space                           |
 
 ### Examples
 
@@ -167,7 +172,34 @@ retyc space rm retyc://019d3de3-...
 
 # Add a collaborator
 retyc space user add 019d3de3-... alice@example.com --role editor
+
+# Snapshot a storage space, then restore it into a new one and wait for the copy
+retyc space snapshot create 019d3de3-... "before migration" --expires 30d
+retyc space snapshot restore 019e1a2b-... --title "Project Alpha (restored)" --wait
 ```
+
+### Snapshots
+
+A snapshot freezes the tree of a storage space; it holds the storage of the versions
+it references until it is deleted. It is never browsed: it is restored into a **new**
+storage space, never in place. Taking, listing, deleting and restoring a snapshot need
+the owner or an admin of the storage space, and taking or restoring one a plan that
+includes snapshots.
+
+`--expires` gives a snapshot a lifetime, from 1 to 3650 days (`30d`, `720h`); without it,
+it is kept until deleted. The lifetime cannot be changed afterwards. The API deletes an
+expired snapshot in a nightly purge: until then, up to a day, it is still listed and
+restorable (`expires_at` in the past).
+
+The restored storage space has you as owner and only member, plus the organization key
+when the organization has one: members are not copied (`space user add` them again).
+It keeps the label and, unless `--versioning` is set, the versioning of the source. Its
+tree is listed at once and its files are copied in the background: until the copy is
+over (`restore_status` `restoring` in `space info --json`) it is read-only, and a file
+is downloadable once its version is complete. `--wait` returns when the copy is over.
+A restore that failed (`restore_status` `failed`) is never resumed: delete that
+storage space and restore again. Running the same restore again (same snapshot, same
+title) returns the storage space already restored.
 
 ## Admin
 
@@ -206,17 +238,19 @@ content also require the organization private key file
 
 ### Storage spaces
 
-| Command                                                 | Description                                                                                                         |
-|---------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
-| `retyc admin space ls [--user <user_id>]`               | List the organization's storage spaces                                                                              |
-| `retyc admin space info <space_id>`                     | Show a storage space, its users and their key status                                                                |
-| `retyc admin space activity <space_id>`                 | Show the activity feed of a storage space                                                                           |
-| `retyc admin space nodes <space_id>`                    | List every node of a storage space with decrypted names (needs organization key)                                    |
-| `retyc admin space download <space_id> [glob] [-o dir]` | Download and decrypt the files of a storage space with the organization key, recreating the folder tree under `dir` |
-| `retyc admin space chown <space_id> <user_id>`          | Transfer the ownership of a storage space to an admin member                                                        |
-| `retyc admin space user rm <space_id> <user_id>`        | Remove a user from a storage space and rekey it                                                                     |
-| `retyc admin space rekey <space_id>`                    | Re-encrypt the session key of a storage space for all current members                                               |
-| `retyc admin space rm <space_id>`                       | Delete a storage space                                                                                              |
+| Command                                                  | Description                                                                                                         |
+|----------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------|
+| `retyc admin space ls [--user <user_id>]`                | List the organization's storage spaces                                                                              |
+| `retyc admin space info <space_id>`                      | Show a storage space, its users and their key status                                                                |
+| `retyc admin space activity <space_id>`                  | Show the activity feed of a storage space                                                                           |
+| `retyc admin space nodes <space_id>`                     | List every node of a storage space with decrypted names (needs organization key)                                    |
+| `retyc admin space download <space_id> [glob] [-o dir]`  | Download and decrypt the files of a storage space with the organization key, recreating the folder tree under `dir` |
+| `retyc admin space chown <space_id> <user_id>`           | Transfer the ownership of a storage space to an admin member                                                        |
+| `retyc admin space user rm <space_id> <user_id>`         | Remove a user from a storage space and rekey it                                                                     |
+| `retyc admin space rekey <space_id>`                     | Re-encrypt the session key of a storage space for all current members                                               |
+| `retyc admin space snapshot ls <space_id>`               | List the snapshots of a storage space (they are taken and restored from the app or `retyc space snapshot`)          |
+| `retyc admin space snapshot rm <space_id> <snapshot_id>` | Delete a snapshot of a storage space                                                                                |
+| `retyc admin space rm <space_id>`                        | Delete a storage space                                                                                              |
 
 ### Transfers
 

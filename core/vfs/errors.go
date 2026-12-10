@@ -112,10 +112,20 @@ func httpStatus(err error) int {
 	return 0
 }
 
+// nameConflict reports a 409 that is about a name (taken, held, a folder a
+// replace cannot remove), not the 409 DATAROOM_NOT_RESTORED of a dataroom
+// whose restore from a snapshot is running or failed, which classify turns
+// into ErrReadOnly.
+func nameConflict(err error) bool {
+	return errors.Is(err, api.ErrConflict) && api.ErrorCode(err) != api.CodeDataroomNotRestored
+}
+
 // classify gives the error of an API mutation the sentinel of its status: 401
 // or a missing token is ErrUnauthenticated, 403 is ErrForbidden, and also
-// ErrReadOnly when its code is DATAROOM_READ_ONLY. Everything else, a rate
-// limit included, is returned as it is.
+// ErrReadOnly when its code is DATAROOM_READ_ONLY; a 409 DATAROOM_NOT_RESTORED
+// (a dataroom being restored from a snapshot, or whose restore failed) is
+// ErrReadOnly and ErrForbidden too. Everything else, a rate limit included, is
+// returned as it is.
 //
 // It is applied to the mutation itself, not to the resolution of its paths: an
 // error met while listing a folder reaches the caller unchanged.
@@ -131,6 +141,8 @@ func classify(err error) error {
 		return as(ErrReadOnly, as(ErrForbidden, err))
 	case status == statusForbidden:
 		return as(ErrForbidden, err)
+	case api.ErrorCode(err) == api.CodeDataroomNotRestored:
+		return as(ErrReadOnly, as(ErrForbidden, err))
 	}
 
 	return err

@@ -175,9 +175,13 @@ func (s *DataroomSession) SealedMIMEType(mimeTypeID, typeEnc string) (mimeType s
 	return mimeType
 }
 
-// isConflict reports whether err is an API 409 Conflict response.
+// isConflict reports whether err is an API 409 Conflict about a name.
+//
+// The 409 DATAROOM_NOT_RESTORED of a dataroom whose restore from a snapshot is
+// running or failed is not one: it is a refusal of every write, never a name
+// to look for.
 func isConflict(err error) bool {
-	return errors.Is(err, api.ErrConflict)
+	return errors.Is(err, api.ErrConflict) && api.ErrorCode(err) != api.CodeDataroomNotRestored
 }
 
 // — Dataroom session —————————————————————————————————————————————————————————
@@ -1550,33 +1554,53 @@ func CreateDataroom(
 		return nil, errNoActiveKey(machine)
 	}
 
-	orgKey, warning, err := organizationKey(ctx, client, machine)
+	dr, warnings, err := withOrganizationKey(ctx, client, machine, "creating storage space",
+		func(orgKey string) (*api.Dataroom, error) {
+			return createDataroom(ctx, client, title, userKey.PublicKey, orgKey, opts)
+		})
 	if err != nil {
 		return nil, err
 	}
 
+	return &CreateDataroomResult{ID: dr.ID, Title: dr.Title, Warnings: warnings}, nil
+}
+
+// withOrganizationKey reads the organization key and calls create with it,
+// "" when the organization has none. A key that changed between its read and
+// the creation (409 MASTER_KEY_MISMATCH) is read again and create called once
+// more. It returns what deserves the user's attention without failing the
+// creation in warnings; action prefixes the errors ("creating storage space").
+func withOrganizationKey(
+	ctx context.Context, client *api.Client, machine bool, action string,
+	create func(orgKey string) (*api.Dataroom, error),
+) (*api.Dataroom, []string, error) {
+	orgKey, warning, err := organizationKey(ctx, client, machine)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	for attempt := 1; ; attempt++ {
-		dr, err := createDataroom(ctx, client, title, userKey.PublicKey, orgKey, opts)
+		dr, err := create(orgKey)
 		if err == nil {
-			res := &CreateDataroomResult{ID: dr.ID, Title: dr.Title}
+			var warnings []string
 			if warning != "" {
-				res.Warnings = append(res.Warnings, warning)
+				warnings = append(warnings, warning)
 			}
 			if machine && orgKey == "" {
-				res.Warnings = append(res.Warnings, "the organization has no organization key: only this machine "+
+				warnings = append(warnings, "the organization has no organization key: only this machine "+
 					"can decrypt the storage space; add members with `retyc space user add`")
 			}
 
-			return res, nil
+			return dr, warnings, nil
 		}
 		if api.ErrorCode(err) != api.CodeMasterKeyMismatch {
-			return nil, fmt.Errorf("creating storage space: %w", err)
+			return nil, nil, fmt.Errorf("%s: %w", action, err)
 		}
 		if attempt >= createAttempts {
-			return nil, fmt.Errorf("creating storage space: the organization key changed during the creation, retry: %w", err)
+			return nil, nil, fmt.Errorf("%s: the organization key changed during the creation, retry: %w", action, err)
 		}
 		if orgKey, warning, err = organizationKey(ctx, client, machine); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 }

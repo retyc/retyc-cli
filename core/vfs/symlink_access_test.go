@@ -194,6 +194,15 @@ func TestAccess(t *testing.T) {
 		"older API":          {want: Access{Writable: true}},
 		"no flag, a viewer":  {role: "viewer", want: viewer},
 		"no role, over plan": {detail: wr(false), want: Access{ReadOnly: true}},
+		// A restore running refuses writes for a while only: not read-only.
+		"restoring": {
+			role: "owner", detail: wr(false) + `,"restore_status":"restoring"`,
+			want: Access{Role: "owner", Restoring: true},
+		},
+		"restore failed": {
+			role: "owner", detail: wr(false) + `,"restore_status":"failed"`,
+			want: Access{Role: "owner", RestoreFailed: true, ReadOnly: true},
+		},
 	}
 	for label, tc := range cases {
 		t.Run(label, func(t *testing.T) {

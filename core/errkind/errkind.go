@@ -114,7 +114,7 @@ func refusal(err error) string {
 	case code == api.CodeStoragePlanExceeded,
 		legacy && st == http.StatusBadRequest && strings.HasPrefix(detail, planExceededDetailPre):
 		return PlanExceeded
-	case code == api.CodeStorageCapacityTooSmall,
+	case code == api.CodeStorageCapacityTooSmall, code == api.CodeRestoreCapacityTooSmall,
 		legacy && st == http.StatusUnprocessableEntity && strings.Contains(detail, capacityTooSmallMsg):
 		return CapacityTooSmall
 	case code == api.CodeStorageCapacityShrink,

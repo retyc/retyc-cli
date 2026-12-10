@@ -13,11 +13,20 @@ type Access struct {
 	// not tell or the dataroom is not in the user's list.
 	Role string
 	// Writable is false when the plan of the dataroom's owner refuses
-	// writes; true when the API does not tell.
+	// writes, or the dataroom is being restored from a snapshot; true when
+	// the API does not tell.
 	Writable bool
+	// Restoring is true while the dataroom is restored from a snapshot: it
+	// refuses writes until the copy is over, which a front end that asks once
+	// does not see, so it does not make the dataroom ReadOnly (each write is
+	// refused with ErrReadOnly meanwhile). RestoreFailed is true when the
+	// restore gave up: the dataroom stays read-only for good.
+	Restoring     bool
+	RestoreFailed bool
 	// ReadOnly is true when no write of this user can succeed: a viewer, or a
-	// dataroom that is not writable. False is no promise: the API still
-	// decides each write (a folder's own rules, a lock, the storage).
+	// dataroom that is not writable for good (not while Restoring). False is
+	// no promise: the API still decides each write (a folder's own rules, a
+	// lock, the storage, a restore still running).
 	ReadOnly bool
 }
 
@@ -29,6 +38,8 @@ func (a Access) Reason() string {
 		return ""
 	case a.Role == api.RoleViewer:
 		return "you are a viewer of this storage space"
+	case a.RestoreFailed:
+		return "its restore from a snapshot failed"
 	default:
 		return "the plan of its owner refuses writes"
 	}
@@ -68,7 +79,11 @@ func (fs *FS) Access(ctx context.Context, dataroomID string) (Access, error) {
 		return Access{}, classify(err)
 	}
 	a.Writable = detail.CanWrite()
-	a.ReadOnly = a.Role == api.RoleViewer || !a.Writable
+	if detail.RestoreStatus != nil {
+		a.Restoring = *detail.RestoreStatus == api.RestoreStatusRestoring
+		a.RestoreFailed = *detail.RestoreStatus == api.RestoreStatusFailed
+	}
+	a.ReadOnly = a.Role == api.RoleViewer || (!a.Writable && !a.Restoring)
 
 	return a, nil
 }
