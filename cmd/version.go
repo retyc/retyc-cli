@@ -19,7 +19,12 @@ var versionCmd = &cobra.Command{
 		if jsonOutput {
 			return printJSON(versionJSON{Version: Version, BuildMode: cliconfig.BuildMode})
 		}
-		fmt.Printf("retyc %s (%s build)\n", Version, cliconfig.BuildMode)
+		// Only a dev build is worth flagging: prod is the normal case.
+		if cliconfig.BuildMode == "dev" {
+			fmt.Printf("retyc %s (dev build)\n", Version)
+		} else {
+			fmt.Printf("retyc %s\n", Version)
+		}
 
 		return nil
 	},
