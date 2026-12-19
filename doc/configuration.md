@@ -38,10 +38,10 @@ api:
 or `RETYC_API_BASE_URL=https://api.example.com` for a single command. The URL must be
 `https://`: plain `http://` is accepted for `localhost` only.
 
-### Run without prompts (CI, scripts, MCP)
+### Run without prompts (CI, scripts)
 
 Set `RETYC_TOKEN` (from `retyc auth login --offline`) and `RETYC_KEY_PASSPHRASE`, and pass
-`-y` to commands that ask for confirmation. See [CI / CD](ci-cd.md) and [MCP](mcp.md).
+`-y` to commands that ask for confirmation. See [CI / CD](ci-cd.md).
 
 ### Environment file
 

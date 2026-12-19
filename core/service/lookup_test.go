@@ -259,7 +259,7 @@ func TestReplaceDataroomNodeByID_ProbeFailure(t *testing.T) {
 	}
 }
 
-// DataroomNodeInfo is marshalled as it is by the MCP server: its JSON shape is
+// DataroomNodeInfo is marshalled as it is by importers of the core: its JSON shape is
 // a contract. What was added since (target, times, mode, parent) is
 // unexported and read through accessors.
 func TestDataroomNodeInfo_JSONShape(t *testing.T) {
@@ -267,7 +267,7 @@ func TestDataroomNodeInfo_JSONShape(t *testing.T) {
 		ID: "n1", Name: "f.txt", Type: "file", MIMEType: "text/plain", Size: 12, VersionID: "v1", ChunkCount: 2,
 	}.WithMode(0o640).WithModTime(time.Unix(1, 0)).WithOrigin("d-1", time.Unix(2, 0))
 	info.target = "t"
-	raw, err := json.Marshal(info) //nolint:musttag // the MCP server marshals it untagged: that shape is under test
+	raw, err := json.Marshal(info) //nolint:musttag // importers marshal it untagged: that shape is under test
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestDataroomNodeInfo_JSONShape(t *testing.T) {
 		}
 	}
 	if exported != 7 {
-		t.Errorf("%d exported fields, want 7: a new one changes what the MCP server emits", exported)
+		t.Errorf("%d exported fields, want 7: a new one changes what importers emit", exported)
 	}
 	if info.ParentID() != "d-1" || !info.CreatedAt().Equal(time.Unix(2, 0)) {
 		t.Errorf("origin = (%q, %v), want what WithOrigin set", info.ParentID(), info.CreatedAt())

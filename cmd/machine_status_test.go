@@ -12,9 +12,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/mark3labs/mcp-go/server"
-
 	"github.com/retyc/retyc-cli/core/config"
 	"github.com/retyc/retyc-cli/core/crypto"
 	"github.com/retyc/retyc-cli/core/machinekey"
@@ -193,66 +190,6 @@ func TestAuthStatusHumanUnchanged(t *testing.T) {
 	}
 	if got["reason"] != "no_token" {
 		t.Errorf("unexpected status: %s", out)
-	}
-}
-
-// callAuthTool invokes the registered MCP auth tool name and returns its text.
-func callAuthTool(t *testing.T, name string) (*mcp.CallToolResult, string) {
-	t.Helper()
-	srv := server.NewMCPServer("retyc", "test", server.WithToolCapabilities(false))
-	registerMCPTools(srv)
-	tool := srv.GetTool(name)
-	if tool == nil {
-		t.Fatalf("tool %s is not registered", name)
-	}
-	req := mcp.CallToolRequest{}
-	req.Params.Name = name
-	req.Params.Arguments = map[string]any{"device_code": "dc"}
-	res, err := tool.Handler(context.Background(), req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, _ := json.Marshal(res.Content[0])
-	var w struct {
-		Text string `json:"text"`
-	}
-	_ = json.Unmarshal(raw, &w)
-
-	return res, w.Text
-}
-
-func TestMCPLoginToolsRefuseInMachineMode(t *testing.T) {
-	f := setupMachineStatus(t, true)
-	for _, name := range []string{"auth_login_start", "auth_login_poll", "auth_logout"} {
-		before := f.calls.Load()
-		_, text := callAuthTool(t, name)
-		if !strings.Contains(text, "machine account: no interactive login") {
-			t.Errorf("%s: text=%s", name, text)
-		}
-		if f.calls.Load() != before {
-			t.Errorf("%s made a network call", name)
-		}
-	}
-
-	res, text := callAuthTool(t, "auth_status")
-	var got map[string]any
-	if err := json.Unmarshal([]byte(text), &got); err != nil {
-		t.Fatal(err)
-	}
-	if res.IsError || got["authenticated"] != true || got["mode"] != "machine" ||
-		got["client_id"] != "machine-abc" || got["machine_id"] != "m-1" || got["expires_at"] == nil {
-		t.Errorf("auth_status = %s", text)
-	}
-}
-
-func TestMCPAuthStatusMachineRevoked(t *testing.T) {
-	f := setupMachineStatus(t, true)
-	f.tokenErr = "invalid_client"
-	_, text := callAuthTool(t, "auth_status")
-	var got map[string]any
-	_ = json.Unmarshal([]byte(text), &got)
-	if got["authenticated"] != false || got["error"] == nil {
-		t.Errorf("auth_status = %s", text)
 	}
 }
 

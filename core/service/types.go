@@ -1,4 +1,5 @@
-// Package service contains the business logic shared between the CLI and the MCP server.
+// Package service contains the business logic shared between the CLI commands and the
+// other importers of the core.
 package service
 
 import (
@@ -16,7 +17,7 @@ type ProgressFn func(filename string, chunkBytes int, totalSize int64)
 
 // PassphraseReader returns the user's AGE key passphrase.
 // CLI implementation: reads RETYC_KEY_PASSPHRASE env var, then prompts on the terminal.
-// MCP implementation: reads RETYC_KEY_PASSPHRASE env var only (no terminal prompt).
+// Servers (WebDAV, FUSE mount): reads RETYC_KEY_PASSPHRASE env var only (no terminal prompt).
 type PassphraseReader func() (string, error)
 
 // — Transfer result types ————————————————————————————————————————————————————
@@ -110,13 +111,13 @@ type DataroomNodeInfo struct {
 	VersionID  string // non-empty for file nodes; the current version's ID
 	ChunkCount int    // number of encrypted chunks; used for direct download without GetDataroomNode
 	// target is a symlink's decrypted target, "" on files and folders. Kept
-	// unexported so the JSON shape emitted by the MCP server does not change;
+	// unexported so the JSON shape importers marshal does not change;
 	// read it through Target.
 	target string
 	// modTime is the modification time to present: for a file the one its
 	// uploader declared, else the current version's creation time; for a
 	// folder its creation time (zero on an API that reports none). Kept
-	// unexported so the JSON shape emitted by the MCP server does not change;
+	// unexported so the JSON shape importers marshal does not change;
 	// read it through ModTime.
 	modTime time.Time
 	// mode is the node's POSIX mode when the API stores one, zero otherwise.

@@ -32,8 +32,8 @@ func TestRootPersistentPreRunE_SkipsOfflineCommands(t *testing.T) {
 	t.Setenv("SSL_CERT_DIR", "")
 
 	// These commands open no connection: a CA bundle they never use must not
-	// stop them. The release CI runs `retyc mcp manifest`.
-	for _, cmd := range []*cobra.Command{versionCmd, mcpManifestCmd} {
+	// stop them.
+	for _, cmd := range []*cobra.Command{versionCmd} {
 		if err := rootCmd.PersistentPreRunE(cmd, nil); err != nil {
 			t.Errorf("%q needs no CA bundle but failed: %v", cmd.Name(), err)
 		}

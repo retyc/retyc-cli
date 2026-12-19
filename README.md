@@ -9,8 +9,7 @@
 # Retyc CLI
 
 > Official command-line interface for [Retyc](https://retyc.com) - send transfers and manage storage spaces directly from
-> your terminal. With **[RetycFS](https://retycfs.com)**, mount your storage spaces as a local folder on Linux. Also runs as a
-> local **[MCP server](doc/mcp.md)**: connect your AI agent and control Retyc in plain language.
+> your terminal. With **[RetycFS](https://retycfs.com)**, mount your storage spaces as a local folder on Linux.
 
 <img src=".media/demo_0.0.2.gif" width="500" alt="Retyc CLI demo" />
 
@@ -104,19 +103,6 @@ retyc transfer download <transfer-id>
 
 ---
 
-## MCP Server
-
-`retyc-cli` runs as a [Model Context Protocol](https://modelcontextprotocol.io) server — connect it to your AI agent and
-control Retyc in plain language:
-
-> *"Create a storage space called 'Release v2', upload ./dist/, and add alice@example.com as editor."*
-> *"Send all PDFs in ./reports/ to bob@example.com, expire in 7 days."*
-> *"List my latest transfers and download the most recent one into ~/Downloads/."*
-
-Full integration guide (Claude Desktop, Cursor, Windsurf, example prompts): [doc/mcp.md](doc/mcp.md)
-
----
-
 ## RetycFS, the Retyc file system
 
 RetycFS mounts your storage spaces as a local folder on Linux. Any program can open, edit
@@ -138,9 +124,7 @@ Full guide: [doc/retycfs.md](doc/retycfs.md) · Website: <https://retycfs.com>
 |---------------------------------------------------|----------------------------------------------|
 | Full commands reference                           | [doc/commands.md](doc/commands.md)           |
 | RetycFS (mount storage spaces as a folder, Linux) | [doc/retycfs.md](doc/retycfs.md)             |
-| MCP server + tools reference                      | [doc/mcp.md](doc/mcp.md)                     |
 | Docker usage                                      | [doc/docker.md](doc/docker.md)               |
-| Claude Desktop bundle (MCPB)                      | [doc/mcpb.md](doc/mcpb.md)                   |
 | CI / CD integration                               | [doc/ci-cd.md](doc/ci-cd.md)                 |
 | Configuration & env vars                          | [doc/configuration.md](doc/configuration.md) |
 

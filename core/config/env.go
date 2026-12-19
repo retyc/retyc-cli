@@ -3,7 +3,6 @@ package config
 import (
 	"errors"
 	"os"
-	"strings"
 	"sync/atomic"
 )
 
@@ -39,24 +38,6 @@ const (
 // environment does not carry one and no interactive prompt is possible.
 var ErrNoKeyPassphrase = errors.New(EnvKeyPassphraseName + " environment variable is required")
 
-// mcpbPlaceholderPrefix starts an MCPB user_config placeholder. Older MCPB
-// clients inject the literal "${user_config.<name>}" when an optional
-// user_config value is left empty in the extension settings.
-//
-// The check is a prefix, not a substring: a passphrase is user-chosen text and
-// may legitimately contain "${".
-const mcpbPlaceholderPrefix = "${user_config."
-
-// fromEnv reads name and treats an unsubstituted MCPB placeholder as unset.
-func fromEnv(name string) string {
-	v := os.Getenv(name)
-	if strings.HasPrefix(v, mcpbPlaceholderPrefix) {
-		return ""
-	}
-
-	return v
-}
-
 // envFilePath returns the environment file designated by RETYC_ENV_FILE, or ""
 // when unset. The --env-file flag takes precedence (LoadEnvFile).
 func envFilePath() string {
@@ -82,19 +63,19 @@ func Token() string {
 		return ""
 	}
 
-	return fromEnv(EnvTokenName)
+	return os.Getenv(EnvTokenName)
 }
 
 // KeyPassphrase returns the AGE key passphrase from RETYC_KEY_PASSPHRASE, or
 // "" when unset. Callers that can fall back to an interactive prompt use this;
 // callers that cannot use RequireKeyPassphrase.
 func KeyPassphrase() string {
-	return fromEnv(EnvKeyPassphraseName)
+	return os.Getenv(EnvKeyPassphraseName)
 }
 
 // RequireKeyPassphrase returns the AGE key passphrase, or ErrNoKeyPassphrase
 // when it is unset. It is the single entry point for the non-interactive
-// callers (MCP server, WebDAV server), which have no terminal to prompt on.
+// callers (WebDAV server, FUSE mount), which have no terminal to prompt on.
 func RequireKeyPassphrase() (string, error) {
 	if v := KeyPassphrase(); v != "" {
 		return v, nil
@@ -104,15 +85,13 @@ func RequireKeyPassphrase() (string, error) {
 }
 
 // WebdavPassword returns the WebDAV Basic auth password from
-// RETYC_WEBDAV_PASSWORD, or "" when unset. It goes through fromEnv like the
-// others for consistency: the MCPB manifest does not inject this variable
-// today, but no deliberate password starts with "${user_config.".
+// RETYC_WEBDAV_PASSWORD, or "" when unset.
 func WebdavPassword() string {
-	return fromEnv(EnvWebdavPasswordName)
+	return os.Getenv(EnvWebdavPasswordName)
 }
 
 // DirOverride returns RETYC_CONFIG_DIR, or "" when unset. The core never
 // reads the config directory; the CLI resolves it from this (cliconfig.Dir).
 func DirOverride() string {
-	return fromEnv(EnvConfigDirName)
+	return os.Getenv(EnvConfigDirName)
 }

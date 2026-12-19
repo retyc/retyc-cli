@@ -7,7 +7,7 @@
 //
 // The JSON view types below are CLI-only. They are deliberately separate
 // from the core/service result structs, which are marshalled as-is by
-// the MCP server: tagging those would change the MCP output.
+// other importers of the core: tagging those would change their output.
 
 package cmd
 

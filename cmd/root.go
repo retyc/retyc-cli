@@ -49,7 +49,7 @@ var (
 
 // annotationOffline marks commands that make no network call. They skip the
 // root CA loading, so an invalid SSL_CERT_FILE inherited from another tool
-// cannot break them — the release CI runs `retyc mcp manifest`.
+// cannot break them.
 const annotationOffline = "retyc:offline"
 
 // rootCmd is the base command when called without any subcommands.

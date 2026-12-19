@@ -142,7 +142,7 @@ func TestSessionCache_WaiterHonoursContext(t *testing.T) {
 	}
 }
 
-// Once the process-wide cache is enabled (mcp serve), every service function that
+// Once the process-wide cache is enabled (long-running server), every service function that
 // resolves a dataroom session goes through it: the second resolution for
 // the same dataroom must hit neither the API nor the passphrase reader.
 func TestResolveDataroomSession_UsesProcessCacheWhenEnabled(t *testing.T) {
@@ -229,7 +229,7 @@ func TestResolveDataroomSession_UsesProcessCacheWhenEnabled(t *testing.T) {
 
 // Logout must drop every cached dataroom session: the process-wide cache is
 // keyed by dataroom ID only, so material decrypted with user A's key would
-// otherwise be served to user B after a login in the same mcp serve process.
+// otherwise be served to user B after a login in the same server process.
 func TestLogout_ResetsProcessSessionCache(t *testing.T) {
 	t.Setenv("RETYC_CONFIG_DIR", t.TempDir())
 	t.Setenv("RETYC_TOKEN", "")
@@ -297,7 +297,7 @@ func waitFor(t *testing.T, cond func() bool) {
 }
 
 // The shared resolution must not run under the leader's request context: a
-// leader whose request is aborted (client disconnect, MCP cancellation) would
+// leader whose request is aborted (client disconnect, cancellation) would
 // otherwise fail every waiter with context.Canceled for a resolution never
 // attempted on their behalf.
 func TestSessionCache_LeaderCancellationDoesNotFailWaiters(t *testing.T) {
