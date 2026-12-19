@@ -77,7 +77,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Used by goreleaser (`signs:`, `docker_signs:`) and to sign the MCPB bundle below.
+      # Used by goreleaser (`signs:`, `docker_signs:`).
       - name: Install cosign
         uses: sigstore/cosign-installer@v4.1.2
 
@@ -95,22 +95,3 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      # Fails if the manifest version (injected from the build version, which
-      # goreleaser derives from the tag) does not match the tag itself.
-      - name: Build MCPB bundle
-        run: scripts/build-mcpb.sh --expect-version "${GITHUB_REF_NAME#v}"
-
-      - name: Validate MCPB manifest
-        run: npx --yes @anthropic-ai/mcpb@2 validate dist/mcpb/manifest.json
-
-      - name: Sign MCPB bundle
-        run: |
-          for f in dist/retyc-*.mcpb; do
-            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
-          done
-
-      - name: Upload MCPB bundle to release
-        run: gh release upload "${GITHUB_REF_NAME}" dist/retyc-*.mcpb dist/retyc-*.mcpb.sigstore.json
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

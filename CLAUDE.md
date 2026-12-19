@@ -5,8 +5,8 @@ Go CLI for the RETYC platform. Modules: `github.com/retyc/retyc-cli` (the CLI, `
 Go 1.26.
 
 This file is a map and a list of rules. Behaviour is documented for users in `doc/`
-(`commands.md`, `configuration.md`, `webdav.md`, `retycfs.md`, `mcp.md`, `mcpb.md`,
-`docker.md`, `ci-cd.md`) and for developers in the code comments: read them before
+(`commands.md`, `configuration.md`, `webdav.md`, `retycfs.md`, `docker.md`,
+`ci-cd.md`) and for developers in the code comments: read them before
 changing a subsystem, and update them with it. Do not copy their content here.
 
 ## Layout
@@ -17,7 +17,6 @@ cmd/                     # cobra commands, flag/viper binding, output; thin adap
   root.go                #   root flags, initConfig, PersistentPreRunE, exitCode
   common.go output.go errorjson.go   # shared helpers, --json output, error kinds
   auth.go transfer.go dataroom.go admin*.go config.go version.go
-  mcp*.go                #   mcp serve (stdio) + manifest for the MCPB bundle
   fs.go                  #   `fs` group: parent of `webdav serve` and `mount`
   webdav.go              #   `fs webdav serve` command over pkg/dav
   mount*.go              #   fs mount (mount_linux.go: runMount / serveMount)
@@ -35,7 +34,7 @@ core/                    # module github.com/retyc/retyc-cli/core: the core, imp
   diag/                  # where the core writes warnings and progress (stderr default)
   errkind/               # error → stable kind (the `kind` of --json errors), Of(err, machine)
   keyring/               # Linux session keyring cache of the decrypted identity
-  service/               # business logic shared by commands and MCP (sessions, uploads, …),
+  service/               # business logic shared by commands and importers (sessions, uploads, …),
                          #   IdentityCache (keyring by default)
   vfs/                   # file-tree service shared by WebDAV and FUSE (caches, mutations, I/O)
     metastore/           #   MetaStore interface; memstore/ (default)
@@ -54,7 +53,7 @@ pkg/                     # the CLI's own packages (module github.com/retyc/retyc
   prommetrics/           # Prometheus collectors behind core/metrics, all retycfs_*
   otelexport/            # OTel SDK + OTLP exporter of `fs mount`; env.go reads OTEL_*
 packaging/               # files shipped as is in the .deb / .rpm (example systemd units)
-scripts/                 # build-mcpb.sh, completions.sh + manpages.sh/genman (packages), benches,
+scripts/                 # completions.sh + manpages.sh/genman (packages), benches,
                          #   start-jaeger.sh, start-redis.sh,
                          #   redis-cache-dump (diagnostic, not released)
 ```
@@ -77,7 +76,6 @@ scripts/                 # build-mcpb.sh, completions.sh + manpages.sh/genman (p
   `retyc-dev`); the Dockerfile only copies `<os>/<arch>/retyc`. Images outside a release
   (`master`, `commit-<sha>`) use the same layout (`.github/actions/docker-context`). See
   `doc/docker.md`.
-- MCPB bundle: `make mcpb`; see `doc/mcpb.md`.
 - Linux packages: `nfpms` in `.goreleaser.yaml`, `.deb` + `.rpm` (amd64/arm64,
   completions from `scripts/completions.sh`, one man page per command generated from
   the cobra tree by `scripts/manpages.sh` (`scripts/genman`), `Recommends: fuse3`;
@@ -97,7 +95,7 @@ scripts/                 # build-mcpb.sh, completions.sh + manpages.sh/genman (p
   with `%w` up to `RunE`.
 - The backend says `share`, the CLI says `transfer`. Do not rename backend routes.
 - The app and the CLI say `space`, the API and the code say `dataroom`. User-facing text
-  (help, messages, logs, docs, MCP tools `space_*`) says "storage space" wherever the
+  (help, messages, logs, docs) says "storage space" wherever the
   word stands alone (titles, descriptions, `Storage space %s created.`), "space" once the
   context is set (`retyc space ls`, `SPACE ID`, `space dr1, node n-3`); identifiers, API routes,
   JSON keys, error `kind`s, metrics, telemetry attributes, the xattr, Redis keys and the
@@ -114,7 +112,7 @@ behaviour must not depend on it being imported, nor the reverse.
   Requirements are the **lowest versions that work, never above rclone's** (its
   `go.mod` on master: x/*, otel, testify…): an importer's MVS must not move. No
   requirement, even for tests, on viper / pflag / cobra / afero / fsnotify, prometheus,
-  OTel exporters, grpc, go-fuse, go-redis, mcp-go nor the CLI's module
+  OTel exporters, grpc, go-fuse, go-redis nor the CLI's module
   (`TestCoreModuleRequirements`, `core/vfs/deps_test.go`); the OTel SDK is tolerated for
   `telemetrytest`. Tidy with `cd core && go mod tidy`.
 - The core's packages never reach the CLI's (`cmd`, `pkg/…`). `vfs` is also checked
@@ -187,7 +185,7 @@ stdout = results only, stderr = everything else (prompts, progress, warnings).
 
 - Branch `if jsonOutput { return printJSON(v) }` where human formatting starts.
 - Reuse tagged `api.*` structs; **never add `json` tags to `core/service` result
-  structs** (the MCP server marshals them as they are): add a view type in
+  structs** (other importers of the core marshal them as they are): add a view type in
   `cmd/output.go`.
 - Prompts go through `confirm()` (with `--json` and no `--yes`: `errJSONNeedsYes`).
 - Empty lists are `[]`, never `null`.
@@ -354,7 +352,7 @@ User doc: `doc/retycfs.md`. Rules:
 
 ## Observability
 
-`retyc fs mount` only: no other command (WebDAV, MCP, one-shot) exposes metrics,
+`retyc fs mount` only: no other command (WebDAV, one-shot) exposes metrics,
 probes or traces. Shared code (`vfs`, `service`, `api`) still observes and opens
 spans: unregistered collectors and the no-op tracer cost nothing elsewhere.
 
@@ -385,6 +383,6 @@ a `redis:8.10.2` service, dev + prod builds, tidy and vet of both, the core's
 cross builds incl. plan9/386/arm) → `_docker.yml` (`master` images, never a release's). `_package.yml` (goreleaser snapshot
 linux/amd64, lintian, `.deb` / `.rpm` install) runs from `package-check.yml` when the
 packaging files change, and before goreleaser in `release.yml`. `release.yml` on `v*`
-tags (never `core/v*`, see "Core module"): `core/vX.Y.Z` tag, goreleaser (binaries, `.deb`, `.rpm`, images), MCPB
-bundle, GitHub release. Keyless cosign (`sigstore/cosign-installer`): pushed images except
-the dev one, checksum file (goreleaser `signs:`), MCPB bundle. See `doc/ci-cd.md`.
+tags (never `core/v*`, see "Core module"): `core/vX.Y.Z` tag, goreleaser (binaries, `.deb`, `.rpm`, images),
+GitHub release. Keyless cosign (`sigstore/cosign-installer`): pushed images except
+the dev one, checksum file (goreleaser `signs:`). See `doc/ci-cd.md`.

@@ -453,7 +453,7 @@ const responseBodyMax = 1 << 20
 // with ErrNoRefreshToken (invalid_grant — the env token is expired or revoked),
 // GetValidToken logs a warning (diag output) and falls through to the disk token.
 // This allows users who have both RETYC_TOKEN and a stored disk token (e.g.
-// after logging in via the MCP device flow) to keep working without re-login.
+// after `retyc auth login`) to keep working without re-login.
 // Note: on a developer workstation that has both RETYC_TOKEN and a disk token,
 // a revoked offline token will cause API calls to run as the disk identity.
 //
@@ -493,7 +493,7 @@ func GetValidTokenFrom(
 func envToken(ctx context.Context, cfg config.OIDCConfig, httpClient *http.Client) (*oauth2.Token, error) {
 	// CI/CD path: RETYC_TOKEN holds an offline refresh token.
 	// If it is expired or revoked (invalid_grant → ErrNoRefreshToken), emit a
-	// warning and fall through to the disk token so that interactive MCP users
+	// warning and fall through to the disk token so that interactive users
 	// are not locked out when RETYC_TOKEN is also configured with a stale value.
 	env := config.Token()
 	if env == "" {

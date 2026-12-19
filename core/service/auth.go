@@ -151,7 +151,7 @@ func ResolveUserIdentity(
 	}
 	// The scrypt above needs ~256 MiB of working memory (age work factor 2^18).
 	// Hand it back to the OS now rather than letting the runtime scavenge it over
-	// minutes: long-running servers (webdav, mcp) would otherwise sit at a
+	// minutes: long-running servers (webdav, mount) would otherwise sit at a
 	// misleading RSS and trip container memory limits.
 	debug.FreeOSMemory()
 
@@ -275,8 +275,8 @@ const oidcCacheTTL = 5 * time.Minute
 
 // fetchOIDCCached returns a cached OIDCConfig for baseURL, fetching it when
 // the cache is empty or expired. Under concurrent callers on a cold cache,
-// multiple redundant fetches may occur; this is acceptable because the MCP
-// server serializes requests over a single stdio connection.
+// multiple redundant fetches may occur; this is acceptable: a few redundant fetches
+// cost less than a lock held across the request.
 // The returned pointer is shared — callers must not mutate it.
 func fetchOIDCCached(ctx context.Context, baseURL string, httpClient *http.Client) (*config.OIDCConfig, error) {
 	oidcCache.Lock()

@@ -67,7 +67,7 @@ func (c *SessionCache) Get(
 
 	// The resolution is shared by every caller that misses the cache while it
 	// runs, so it must not die with the leader's request: a client aborting
-	// its own request (disconnect, MCP cancellation) would otherwise fail every
+	// its own request (disconnect, cancellation) would otherwise fail every
 	// waiter with context.Canceled. Values (deadline excluded) are kept.
 	// One span per resolution under the caller's span, covering the wait for
 	// the serialization lock and the key fetch + decryption (scrypt).
@@ -139,8 +139,8 @@ func (c *SessionCache) Reset() {
 var processSessions atomic.Pointer[SessionCache]
 
 // EnableSessionCache makes every service function that resolves a dataroom
-// session share one process-wide SessionCache. Long-running servers (mcp serve)
-// call it at startup; one-shot commands never do.
+// session share one process-wide SessionCache. A long-running server of an importer
+// calls it at startup; one-shot commands never do.
 //
 // Reserved to a process that serves one identity: the cache is keyed by
 // dataroom ID only, so two accounts of one process (several machine

@@ -63,7 +63,7 @@ func MachineMode() bool {
 		return false
 	}
 
-	return fromEnv(EnvMachineDirName) != "" || fromEnv(EnvClientIDName) != ""
+	return os.Getenv(EnvMachineDirName) != "" || os.Getenv(EnvClientIDName) != ""
 }
 
 // LoadMachine resolves the machine account configuration. It returns nil, nil
@@ -75,13 +75,13 @@ func LoadMachine() (*Machine, error) {
 		return nil, nil //nolint:nilnil // not in machine mode is not an error
 	}
 	for _, name := range []string{EnvTokenName, EnvKeyPassphraseName} {
-		if fromEnv(name) != "" {
+		if os.Getenv(name) != "" {
 			return nil, fmt.Errorf("%w: %s cannot be set with a machine account", ErrMachineConfig, name)
 		}
 	}
 
 	m := &Machine{}
-	if dir := fromEnv(EnvMachineDirName); dir != "" {
+	if dir := os.Getenv(EnvMachineDirName); dir != "" {
 		info, err := ReadMachineInfo(dir)
 		if err != nil {
 			return nil, err
@@ -102,7 +102,7 @@ func LoadMachine() (*Machine, error) {
 		{EnvClientKeyFileName, &m.ClientKeyFile},
 		{EnvAgeKeyFileName, &m.AgeKeyFile},
 	} {
-		if v := fromEnv(o.env); v != "" {
+		if v := os.Getenv(o.env); v != "" {
 			*o.dst = v
 		}
 	}
@@ -132,7 +132,7 @@ func LoadMachine() (*Machine, error) {
 // checkMachineFile stats path (following symlinks) and refuses a file that
 // others can access. Group read is tolerated: a mounted Secret is 0440.
 func checkMachineFile(path string) error {
-	info, err := os.Stat(path)
+	info, err := os.Stat(path) //nolint:gosec // G703: the operator chooses the machine files
 	if err != nil {
 		return fmt.Errorf("%w: %s: %s", ErrMachineConfig, path, errReason(err))
 	}
@@ -230,7 +230,7 @@ func WriteMachineFile(dir, name string, data []byte) error {
 // is absent. The error never quotes the file.
 func readMachineJSON(dir, name string, v any, version func() int) (bool, error) {
 	path := filepath.Join(dir, name)
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) { //nolint:gosec // G703: operator-chosen path
 		return false, nil
 	}
 	data, err := ReadMachineFile(path)

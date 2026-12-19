@@ -54,12 +54,6 @@ builds:
     goarch:
       - amd64
 
-# macOS universal binary (arm64 + amd64) — required by the MCPB bundle, where
-# platform selection is per-OS only (no architecture dimension in the manifest).
-universal_binaries:
-  - ids: [retyc]
-    replace: false
-
 archives:
   - ids: [retyc]
     formats: [binary]
@@ -81,8 +75,7 @@ nfpms:
     description: |-
       Command-line client for the Retyc platform
       End-to-end encrypted file transfers and storage spaces from the command line:
-      send and receive transfers, manage storage spaces, mount them with RetycFS,
-      and expose them to AI assistants over MCP.
+      send and receive transfers, manage storage spaces and mount them with RetycFS.
     # Required by the RPM header; dpkg ignores it as an extra control field.
     license: MIT
     section: utils

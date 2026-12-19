@@ -826,7 +826,7 @@ func TestUploadToDataroom_AboveTheSingleRequestLimitIsChunked(t *testing.T) {
 	}
 }
 
-// dataroom cp (and the MCP upload tool) send a small file (at most
+// dataroom cp sends a small file (at most
 // SmallUploadMaxSize) in a single request instead of node, version and chunk.
 func TestUploadToDataroom_SmallFileIsOneRequest(t *testing.T) {
 	identity, err := crypto.GenerateKeyPair()

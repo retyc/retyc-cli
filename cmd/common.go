@@ -83,7 +83,7 @@ func mustGetToken(ctx context.Context, cfg *config.Config) (oauth2.TokenSource, 
 	// When using stored tokens, check the token file before making any HTTP
 	// calls. This avoids two unnecessary round-trips (FetchOIDCConfig) just to
 	// discover that no token exists — which would otherwise block callers
-	// (e.g. MCP tools) for up to the HTTP timeout duration.
+	// for up to the HTTP timeout duration.
 	if config.Token() == "" {
 		if _, err := auth.Tokens().Load(); err != nil {
 			if errors.Is(err, os.ErrNotExist) {
@@ -119,9 +119,9 @@ func mustGetToken(ctx context.Context, cfg *config.Config) (oauth2.TokenSource, 
 }
 
 // machineSource is the identity of the machine account and its token source,
-// shared by every caller of the process (the MCP server asks for it once per
-// tool call, and the access token it caches must be reused). Its keys are
-// read once.
+// shared by every caller of the process (a long-running server asks for it
+// again and again, and the access token it caches must be reused). Its keys
+// are read once.
 var machineSource struct {
 	mu  sync.Mutex
 	id  *config.MachineIdentity

@@ -334,7 +334,7 @@ func TestGetValidToken_EnvToken_InvalidGrant_NoDiskToken(t *testing.T) {
 
 func TestGetValidToken_EnvToken_InvalidGrant_FallbackToDisk(t *testing.T) {
 	// RETYC_TOKEN is set but expired; a valid token was saved to disk (e.g. via
-	// MCP device flow). GetValidToken should fall through to the disk token.
+	// the device flow). GetValidToken should fall through to the disk token.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		_ = json.NewEncoder(w).Encode(map[string]string{
