@@ -117,7 +117,7 @@ func SetDefaults() {
 	viper.SetDefault("api.unsafe_write", false)
 	viper.SetDefault("api.retry.max_wait", config.DefaultRetryMaxWait)
 	viper.SetDefault("api.retry.max_attempts", config.DefaultRetryMaxAttempts)
-	setBuildDefaults()
+	viper.SetDefault("insecure", false)
 	viper.SetDefault("keyring.enabled", true)
 	viper.SetDefault("keyring.ttl", 60)
 	viper.SetDefault("admin.base_url", "")

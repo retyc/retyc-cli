@@ -187,8 +187,7 @@ type authStatusJSON struct {
 }
 
 type versionJSON struct {
-	Version   string `json:"version"`
-	BuildMode string `json:"build_mode"`
+	Version string `json:"version"`
 }
 
 // — Transfers ————————————————————————————————————————————————————————————————————

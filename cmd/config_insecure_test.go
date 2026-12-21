@@ -1,5 +1,3 @@
-//go:build !prod
-
 package cmd
 
 import (

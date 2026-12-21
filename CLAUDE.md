@@ -46,7 +46,7 @@ core/                    # module github.com/retyc/retyc-cli/core: the core, imp
   machinekey/ ui/        # machine account key, terminal spinner/prompts
 pkg/                     # the CLI's own packages (module github.com/retyc/retyc-cli)
   cliconfig/             # viper binding (SetDefaults, Load + validation), config dir,
-                         #   build defaults (paths_dev.go / paths_prod.go), token.json (TokenFile)
+                         #   build defaults (paths.go), token.json (TokenFile)
   dav/                   # WebDAV adapter over core/vfs (dav.New), no cobra/viper/config
   redisstore/            # shared MetaStore on Redis (cache.store: redis); vfs_shared_test.go
                          #   holds the vfs tests over it (two instances, one Redis)
@@ -61,20 +61,16 @@ scripts/                 # build-mcpb.sh, completions.sh + manpages.sh/genman (p
 
 ## Build
 
-| Command | Tag | Config dir | API default |
-|---|---|---|---|
-| `go build .` | `!prod` | `.retyc/` (CWD, gitignored) | `https://api.triplesfer.traefik.me` |
-| `go build -tags prod .` | `prod` | `~/.config/retyc/` | `https://api.retyc.com` |
+One build, no build tag: `go build .`. Config dir `~/.config/retyc/` (XDG), API default
+`https://api.retyc.com` (`pkg/cliconfig/paths.go`: `configDir()`, `defaultAPIBaseURL`).
+Against a dev API: `api.base_url` + `-k`, and `RETYC_CONFIG_DIR` to keep its login apart.
 
-- `pkg/cliconfig/paths_dev.go` / `paths_prod.go` hold `configDir()`, `defaultAPIBaseURL` and the
-  build-specific defaults. `RETYC_CONFIG_DIR` overrides the config dir.
 - Version: `-ldflags "-X github.com/retyc/retyc-cli/cmd.Version=v1.2.3"` (default
   `dev`). The API answers **426** to a CLI below its minimum version, `dev` included:
   build with a version to test against it.
-- `--insecure` / `-k` exists in dev builds only (`cmd/insecure_prod.go`: `const false`;
-  a prod build has no `insecure` key at all).
-- Docker: distroless static image (`gcr.io/distroless/static-debian13`), user 1000, built by goreleaser (`dockers_v2`, builds `retyc` and
-  `retyc-dev`); the Dockerfile only copies `<os>/<arch>/retyc`. Images outside a release
+- `--insecure` / `-k` (key `insecure`, `RETYC_INSECURE`) skips TLS verification
+  (`cmd/insecure.go`).
+- Docker: distroless static image (`gcr.io/distroless/static-debian13`), user 1000, built by goreleaser (`dockers_v2`); the Dockerfile only copies `<os>/<arch>/retyc`. Images outside a release
   (`master`, `commit-<sha>`) use the same layout (`.github/actions/docker-context`). See
   `doc/docker.md`.
 - MCPB bundle: `make mcpb`; see `doc/mcpb.md`.
@@ -131,7 +127,7 @@ behaviour must not depend on it being imported, nor the reverse.
   `cliconfig`, `prommetrics`, `otelexport` are the CLI's side, imported by `cmd` only.
 - No implicit environment: the API URL, the token store and the settings come from
   the caller. `cliconfig` (`Dir()`, `SetDefaults()`, `Load()`, the build defaults
-  `paths_dev.go` / `paths_prod.go`) is for `cmd` only; nothing in the core reads the
+  `paths.go`) is for `cmd` only; nothing in the core reads the
   config dir or the CWD. A machine account reaches the core as `cfg.Machine`
   (`config.MachineIdentity`, built by `config.NewMachineIdentity` from bytes or
   `config.LoadMachineIdentity` from files; nil = user account), one per `Config`, so
@@ -381,10 +377,10 @@ spans: unregistered collectors and the no-op tracer cost nothing elsewhere.
 ## CI
 
 `main.yml` → `_ci.yml` (lint and race tests of both modules with `fuse3` installed and
-a `redis:8.10.2` service, dev + prod builds, tidy and vet of both, the core's
+a `redis:8.10.2` service, the build without cgo, tidy and vet of both, the core's
 cross builds incl. plan9/386/arm) → `_docker.yml` (`master` images, never a release's). `_package.yml` (goreleaser snapshot
 linux/amd64, lintian, `.deb` / `.rpm` install) runs from `package-check.yml` when the
 packaging files change, and before goreleaser in `release.yml`. `release.yml` on `v*`
 tags (never `core/v*`, see "Core module"): `core/vX.Y.Z` tag, goreleaser (binaries, `.deb`, `.rpm`, images), MCPB
-bundle, GitHub release. Keyless cosign (`sigstore/cosign-installer`): pushed images except
-the dev one, checksum file (goreleaser `signs:`), MCPB bundle. See `doc/ci-cd.md`.
+bundle, GitHub release. Keyless cosign (`sigstore/cosign-installer`): pushed images,
+checksum file (goreleaser `signs:`), MCPB bundle. See `doc/ci-cd.md`.
