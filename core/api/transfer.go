@@ -99,10 +99,26 @@ type TransferFilePage struct {
 	Pages int            `json:"pages"`
 }
 
-// GetTransferDetails fetches the full details of a transfer by its ID.
+// GetTransferDetails fetches the full details of a transfer by its ID
+// (GET /share/{id}/details). The route is for the transfer's owner only: a
+// recipient gets 403 CodeShareForbidden and reads the transfer with
+// GetTransfer.
 func (c *Client) GetTransferDetails(ctx context.Context, shareID string) (*TransferDetails, error) {
 	var result TransferDetails
 	if err := c.Get(ctx, "/share/"+shareID+"/details", &result); err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}
+
+// GetTransfer fetches an active transfer by its ID (GET /share/{id}), as its
+// owner or one of its recipients (anyone with the link when it uses a
+// passphrase). The answer has the key material of the details but neither
+// recipients nor enabled_at / expires_at / disabled_at: those stay nil.
+func (c *Client) GetTransfer(ctx context.Context, shareID string) (*TransferDetails, error) {
+	var result TransferDetails
+	if err := c.Get(ctx, "/share/"+shareID, &result); err != nil {
 		return nil, err
 	}
 

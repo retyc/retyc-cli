@@ -198,7 +198,8 @@ func promptTransferPassphrase(minLen int) (string, error) {
 	}
 }
 
-// fetchTransferDetailsAndKey fetches transfer details and the active user key concurrently.
+// fetchTransferDetailsAndKey fetches the transfer (GET /share/{id}, open to
+// its recipients) and the active user key concurrently.
 // Used as a CLI pre-flight check before prompting for a transfer passphrase.
 func fetchTransferDetailsAndKey(
 	ctx context.Context, client *api.Client, shareID string,
@@ -213,7 +214,7 @@ func fetchTransferDetailsAndKey(
 	}
 	detailsCh := make(chan detailsResult, 1)
 	keyCh := make(chan keyResult, 1)
-	go func() { v, err := client.GetTransferDetails(ctx, shareID); detailsCh <- detailsResult{v, err} }()
+	go func() { v, err := client.GetTransfer(ctx, shareID); detailsCh <- detailsResult{v, err} }()
 	go func() { v, err := client.GetActiveKey(ctx); keyCh <- keyResult{v, err} }()
 
 	dr := <-detailsCh
