@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"mime"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -51,7 +52,7 @@ func GetTransferInfo(
 
 	detailsCh := make(chan detailsRes, 1)
 	keyCh := make(chan keyRes, 1)
-	go func() { v, err := client.GetTransferDetails(ctx, shareID); detailsCh <- detailsRes{v, err} }()
+	go func() { v, err := transferForCaller(ctx, client, shareID); detailsCh <- detailsRes{v, err} }()
 	go func() { v, err := client.GetActiveKey(ctx); keyCh <- keyRes{v, err} }()
 
 	dr := <-detailsCh
@@ -151,29 +152,22 @@ func SendTransfer(
 		titlePtr = &p.Title
 	}
 
-	// POST /share adds the organization key to public_keys: read it first to
-	// tell it apart from the recipients' keys. Only needed with recipients.
-	// The status is ignored on purpose: whatever the server put in
-	// public_keys, the organization key is never a recipient.
-	var orgKey string
-	orgKeyKnown := true
-	if len(p.ToEmails) > 0 {
-		sa, saErr := client.GetOrganizationServiceAccount(ctx)
-		switch {
-		case saErr != nil && passphrase == "":
-			// Without the key the recipients' keys cannot be counted, so a
-			// passphrase is required: fail before creating anything.
-			return nil, fmt.Errorf("could not read the organization key to check the recipients' keys "+
-				"(%w); provide or generate a transfer passphrase", saErr)
-		case saErr != nil:
-			orgKeyKnown = false
-		case sa != nil && sa.PublicKey != nil:
-			orgKey = *sa.PublicKey
-		}
+	// Without a passphrase only the recipients can open the transfer: it needs
+	// some, and the API checks that each of them has a key (409
+	// PASSPHRASE_REQUIRED otherwise). use_passphrase lets anyone with the link
+	// fetch the encrypted files, so it is set only with a passphrase.
+	needPassphrase := passphrase != ""
+	if !needPassphrase && len(p.ToEmails) == 0 {
+		return nil, errors.New("transfer passphrase required without recipients; it must be provided or generated")
 	}
 
-	share, err := client.CreateShare(ctx, p.ExpireSecs, titlePtr, true, p.ToEmails)
+	share, err := client.CreateShare(ctx, p.ExpireSecs, titlePtr, needPassphrase, p.ToEmails)
 	if err != nil {
+		if api.ErrorCode(err) == api.CodePassphraseRequired {
+			return nil, fmt.Errorf("transfer passphrase required: a recipient has no encryption key; "+
+				"it must be provided or generated: %w", err)
+		}
+
 		return nil, fmt.Errorf("creating transfer: %w", err)
 	}
 
@@ -189,15 +183,6 @@ func SendTransfer(
 			}
 		}
 	}()
-
-	allHaveKeys := recipientsAllHaveKeys(p.ToEmails, share.PublicKeys, orgKey, orgKeyKnown)
-	needPassphrase := !allHaveKeys || p.Passphrase != "" || p.GeneratePassphrase
-
-	if needPassphrase && passphrase == "" {
-		err = errors.New("transfer passphrase required but not provided; it must be provided or generated")
-
-		return nil, err
-	}
 
 	sessionIdentity, err := crypto.GenerateKeyPair()
 	if err != nil {
@@ -274,26 +259,28 @@ func SendTransfer(
 	return out, nil
 }
 
-// recipientsAllHaveKeys reports whether every recipient of a new transfer
-// can open it with their own key, which spares the passphrase. publicKeys is
-// the list POST /share answers: one key per recipient that has one, plus the
-// organization key (orgKey) when the organization has one; the latter is not a
-// recipient and is left out of the count. When the organization key could not
-// be read (orgKeyKnown false), the keys cannot be told apart and the answer is
-// false: a passphrase is then required rather than a recipient left without
-// access.
-func recipientsAllHaveKeys(emails, publicKeys []string, orgKey string, orgKeyKnown bool) bool {
-	if len(emails) == 0 || !orgKeyKnown {
-		return false
-	}
-	n := 0
-	for _, k := range publicKeys {
-		if orgKey == "" || k != orgKey {
-			n++
-		}
+// transferForCaller reads a transfer as its owner (GET /share/{id}/details)
+// or, when that route refuses the caller, as a recipient (GET /share/{id}),
+// which has neither the recipients nor the dates of the details.
+func transferForCaller(ctx context.Context, client *api.Client, shareID string) (*api.TransferDetails, error) {
+	details, err := client.GetTransferDetails(ctx, shareID)
+	if err == nil || !isShareForbidden(err) {
+		return details, err
 	}
 
-	return n == len(emails)
+	return client.GetTransfer(ctx, shareID)
+}
+
+// isShareForbidden reports whether err is the 403 of a transfer route the
+// caller may not use: CodeShareForbidden, or a bare 403 from an API that
+// sends no code.
+func isShareForbidden(err error) bool {
+	httpErr, ok := errors.AsType[*api.HTTPError](err)
+	if !ok || httpErr.Status != http.StatusForbidden {
+		return false
+	}
+
+	return httpErr.Code == "" || httpErr.Code == api.CodeShareForbidden
 }
 
 // DownloadTransfer downloads and decrypts all files from a transfer into outputDir.
@@ -314,7 +301,7 @@ func DownloadTransfer(
 
 	detailsCh := make(chan detailsRes, 1)
 	keyCh := make(chan keyRes, 1)
-	go func() { v, err := client.GetTransferDetails(ctx, p.ShareID); detailsCh <- detailsRes{v, err} }()
+	go func() { v, err := client.GetTransfer(ctx, p.ShareID); detailsCh <- detailsRes{v, err} }()
 	go func() { v, err := client.GetActiveKey(ctx); keyCh <- keyRes{v, err} }()
 
 	dr := <-detailsCh

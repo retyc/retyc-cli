@@ -68,6 +68,25 @@ func TestGetTransferDetails(t *testing.T) {
 	}
 }
 
+// GetTransfer reads GET /share/{id}, the route open to recipients.
+func TestGetTransfer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/share/share-id-123" {
+			t.Errorf("path = %q, want /share/share-id-123", r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"id":"share-id-123","session_private_key_enc":"enc","use_passphrase":false}`))
+	}))
+	defer srv.Close()
+
+	got, err := newTestClient(srv).GetTransfer(context.Background(), "share-id-123")
+	if err != nil {
+		t.Fatalf("GetTransfer() error = %v", err)
+	}
+	if got.SessionPrivateKeyEnc == nil || *got.SessionPrivateKeyEnc != "enc" {
+		t.Errorf("SessionPrivateKeyEnc = %v, want enc", got.SessionPrivateKeyEnc)
+	}
+}
+
 func TestListFiles(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/share/share-abc/files" {

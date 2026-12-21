@@ -58,6 +58,12 @@ const (
 	CodeDataroomNotRestored       = "DATAROOM_NOT_RESTORED"
 	CodeRestoreCapacityTooSmall   = "RESTORE_CAPACITY_TOO_SMALL"
 	CodeRestoreSessionKeyMismatch = "RESTORE_SESSION_KEY_MISMATCH"
+	// CodeShareForbidden: a transfer route the caller may not use, such as
+	// GET /share/{id}/details, which is for the owner only.
+	CodeShareForbidden = "SHARE_FORBIDDEN"
+	// CodePassphraseRequired: a transfer created without use_passphrase has
+	// a recipient that has no key.
+	CodePassphraseRequired = "PASSPHRASE_REQUIRED" //nolint:gosec // G101: error code, not a credential
 )
 
 // ErrorCode returns the X-Error-Code of the HTTPError in err's chain, or ""
