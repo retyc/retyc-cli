@@ -241,6 +241,9 @@ func resolveDataroomSessionUncached(
 	if dr.err != nil {
 		return nil, fmt.Errorf("fetching storage space: %w", dr.err)
 	}
+	if err := refuseDeleted(dr.v); err != nil {
+		return nil, err
+	}
 	if kr.err != nil {
 		return nil, fmt.Errorf("fetching encryption key: %w", kr.err)
 	}
@@ -300,6 +303,21 @@ func buildDataroomSession(dr *api.Dataroom, userIdentity *age.HybridIdentity) (*
 // one.
 var ErrNoNameSalt = errors.New("the storage space has no name salt: it is not supported by this version")
 
+// ErrDataroomDeleted is returned for a dataroom deleted and not purged yet,
+// which the API still answers. The error also matches api.ErrNotFound: to its
+// callers the dataroom is gone.
+var ErrDataroomDeleted = errors.New("the storage space is deleted")
+
+// refuseDeleted returns ErrDataroomDeleted for a deleted dataroom, nil
+// otherwise.
+func refuseDeleted(dr *api.Dataroom) error {
+	if dr.Deleted() {
+		return fmt.Errorf("%w: %w", ErrDataroomDeleted, api.ErrNotFound)
+	}
+
+	return nil
+}
+
 // ErrSessionKeyMismatch is returned when the session public key the API
 // announces for a dataroom is not the one of the session private key the
 // caller has just decrypted.
@@ -332,6 +350,9 @@ func GetDataroomSessionWithIdentity(
 	dr, err := client.GetDataroom(ctx, dataroomID)
 	if err != nil {
 		return nil, fmt.Errorf("fetching storage space: %w", err)
+	}
+	if err := refuseDeleted(dr); err != nil {
+		return nil, err
 	}
 
 	return buildDataroomSession(dr, userIdentity)
@@ -1522,7 +1543,9 @@ func ListDatarooms(ctx context.Context, client *api.Client) (*ListDataroomsResul
 	if err != nil {
 		return nil, fmt.Errorf("listing storage spaces: %w", err)
 	}
-	items := slices.Concat(pages...)
+	// A deleted dataroom stays listed until its purge: it is no longer one
+	// the user can reach.
+	items := slices.DeleteFunc(slices.Concat(pages...), func(dr api.Dataroom) bool { return dr.Deleted() })
 
 	return &ListDataroomsResult{Items: items, Total: len(items)}, nil
 }

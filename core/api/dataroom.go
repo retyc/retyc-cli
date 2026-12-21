@@ -66,6 +66,15 @@ type Dataroom struct {
 	SnapshotsCount   *int  `json:"snapshots_count,omitempty"`
 }
 
+// DataroomStatusDeleted is the Status of a dataroom deleted and not purged
+// yet: the API lists it until the purge, which can take minutes.
+const DataroomStatusDeleted = "deleted"
+
+// Deleted reports whether the dataroom is deleted, its purge pending.
+func (d *Dataroom) Deleted() bool {
+	return d.Status == DataroomStatusDeleted || d.DeletedAt != nil
+}
+
 // Restoring reports whether the dataroom is being restored from a snapshot,
 // or its restore failed: either way it refuses writes.
 func (d *Dataroom) Restoring() bool {

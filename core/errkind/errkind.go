@@ -124,7 +124,7 @@ func refusal(err error) string {
 		return Unauthenticated
 	case st == http.StatusForbidden, errors.Is(err, vfs.ErrForbidden):
 		return Forbidden
-	case st == http.StatusNotFound:
+	case st == http.StatusNotFound, errors.Is(err, service.ErrDataroomDeleted):
 		return NotFound
 	case st == http.StatusGone:
 		return Gone

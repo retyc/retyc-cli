@@ -58,6 +58,7 @@ func TestOf(t *testing.T) {
 		{"403", refusal(403, `{"detail":"Add version not allowed"}`), false, Forbidden},
 		{"404", refusal(404, ``), false, NotFound},
 		{"410", refusal(410, ``), false, Gone},
+		{"deleted storage space", fmt.Errorf("opening: %w", service.ErrDataroomDeleted), false, NotFound},
 		{"409", refusal(409, ``), false, Conflict},
 		{"423", refusal(423, ``), false, Locked},
 		{"426", refusal(426, `{"detail":"Retyc CLI version could not be determined"}`), false, CLITooOld},

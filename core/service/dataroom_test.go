@@ -908,3 +908,54 @@ func TestListDataroomsFetchesEveryPage(t *testing.T) {
 		t.Errorf("ids = %s, want dr-1,dr-2,dr-3 in page order", got)
 	}
 }
+
+// A deleted dataroom stays listed by the API until its purge: the list leaves
+// it out, whether the API tells it by status or by deleted_at.
+func TestListDataroomsSkipsDeleted(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"items":[`+
+			`{"id":"dr-1","title":"Docs","status":"active","deleted_at":null},`+
+			`{"id":"dr-0","title":"Docs","status":"deleted","deleted_at":"2026-12-12T08:46:20.939134Z"},`+
+			`{"id":"dr-2","title":"Old","deleted_at":"2026-12-12T08:46:20Z"},`+
+			`{"id":"dr-3","title":"Gone","status":"deleted"},`+
+			`{"id":"dr-4","title":"Legacy"}`+
+			`],"total":5,"page":1,"pages":1}`)
+	}))
+	defer srv.Close()
+
+	result, err := ListDatarooms(context.Background(), newKeyTestClient(srv))
+	if err != nil {
+		t.Fatalf("ListDatarooms() error = %v", err)
+	}
+	var ids []string
+	for _, dr := range result.Items {
+		ids = append(ids, dr.ID)
+	}
+	if got := strings.Join(ids, ","); got != "dr-1,dr-4" {
+		t.Errorf("ids = %s, want dr-1,dr-4", got)
+	}
+	if result.Total != 2 {
+		t.Errorf("Total = %d, want 2", result.Total)
+	}
+}
+
+// A deleted dataroom is refused when its session is opened, with an error
+// that is also api.ErrNotFound.
+func TestGetDataroomSessionRefusesDeleted(t *testing.T) {
+	dr, user, _ := sessionFixture(t, "salt")
+	dr.ID, dr.Status = "dr-1", api.DataroomStatusDeleted
+	body, err := json.Marshal(dr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+
+	userIdentity, _ := crypto.ParseIdentity(user)
+	_, err = GetDataroomSessionWithIdentity(context.Background(), newKeyTestClient(srv), "dr-1", userIdentity)
+	if !errors.Is(err, ErrDataroomDeleted) || !errors.Is(err, api.ErrNotFound) {
+		t.Fatalf("error = %v, want ErrDataroomDeleted and api.ErrNotFound", err)
+	}
+}

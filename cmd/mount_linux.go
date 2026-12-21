@@ -279,6 +279,8 @@ func runMount(cmd *cobra.Command, target mountTarget) (retErr error) {
 		// A dataroom that does not exist, or that this driver cannot serve,
 		// is refused here rather than at the first ls.
 		switch err := check(initCtx, target.dataroomID); {
+		case errors.Is(err, service.ErrDataroomDeleted):
+			return fmt.Errorf("storage space %s is deleted (its purge is pending): %w", target.dataroomID, err)
 		case errors.Is(err, api.ErrNotFound):
 			return fmt.Errorf("storage space %s not found, or not shared with you: %w", target.dataroomID, err)
 		case errors.Is(err, retycfs.ErrLegacyAPI):
