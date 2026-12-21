@@ -116,9 +116,9 @@ func isFile(name string) bool {
 //
 // The direct imports are read from the syntax tree of every non-test file
 // below this directory, whatever its build constraints, "//go:build ignore"
-// files excepted. The transitive ones come from `go list -deps ./...`, for the
-// dev and the prod build; without a go tool that half is skipped, except on CI
-// (the CI environment variable), where it fails.
+// files excepted. The transitive ones come from `go list -deps ./...`; without
+// a go tool that half is skipped, except on CI (the CI environment variable),
+// where it fails.
 func TestDependencyRule(t *testing.T) {
 	t.Run("direct", func(t *testing.T) {
 		fset := token.NewFileSet()
@@ -161,37 +161,35 @@ func TestDependencyRule(t *testing.T) {
 		}
 	})
 
-	for _, tags := range []string{"", "prod"} {
-		t.Run("transitive/tags="+tags, func(t *testing.T) {
-			tool := goTool()
-			if tool == "" {
-				if os.Getenv("CI") != "" {
-					t.Fatal("go tool not found")
-				}
-				t.Skip("go tool not found")
+	t.Run("transitive", func(t *testing.T) {
+		tool := goTool()
+		if tool == "" {
+			if os.Getenv("CI") != "" {
+				t.Fatal("go tool not found")
 			}
-			// #nosec G204 -- fixed arguments
-			cmd := exec.CommandContext(t.Context(), tool, "list", "-deps", "-tags", tags, "./...")
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatalf("go list -deps: %v", err)
+			t.Skip("go tool not found")
+		}
+		// #nosec G204 -- fixed arguments
+		cmd := exec.CommandContext(t.Context(), tool, "list", "-deps", "./...")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list -deps: %v", err)
+		}
+		deps := strings.Fields(string(out))
+		if len(deps) < 2 {
+			t.Fatalf("go list -deps returned %d packages", len(deps))
+		}
+		for _, sub := range []string{"", "/metastore", "/metastore/memstore"} {
+			if !slices.Contains(deps, corePath+"/vfs"+sub) {
+				t.Errorf("go list -deps did not cover core/vfs%s", sub)
 			}
-			deps := strings.Fields(string(out))
-			if len(deps) < 2 {
-				t.Fatalf("go list -deps returned %d packages", len(deps))
+		}
+		for _, pkg := range deps {
+			if forbidden(pkg, forbiddenAnywhere) {
+				t.Errorf("vfs depends on %s", pkg)
 			}
-			for _, sub := range []string{"", "/metastore", "/metastore/memstore"} {
-				if !slices.Contains(deps, corePath+"/vfs"+sub) {
-					t.Errorf("go list -deps did not cover core/vfs%s", sub)
-				}
-			}
-			for _, pkg := range deps {
-				if forbidden(pkg, forbiddenAnywhere) {
-					t.Errorf("vfs depends on %s", pkg)
-				}
-			}
-		})
-	}
+		}
+	})
 }
 
 // The rule must not be satisfied by a list that matches nothing.

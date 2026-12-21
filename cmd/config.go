@@ -143,9 +143,6 @@ func configEntries() []configEntryJSON {
 
 	entries := make([]configEntryJSON, 0, len(keys))
 	for _, k := range keys {
-		if hiddenConfigKey(k) {
-			continue
-		}
 		value := effectiveValue(k)
 		secret := secretKeys[k]
 		if secret && value != "" {
@@ -163,8 +160,7 @@ func configEntries() []configEntryJSON {
 //
 // insecure is the one key a flag can override, and viper cannot see -k:
 // setInsecureFromConfig has already merged the flag, the environment and the
-// config file into the insecure variable. A prod build never gets here for
-// that key (hiddenConfigKey).
+// config file into the insecure variable.
 func effectiveValue(key string) string {
 	if key == "insecure" {
 		return strconv.FormatBool(insecure)

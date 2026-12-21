@@ -54,9 +54,8 @@ for cfg in "$PWD/.retyc/config.yaml" "$HOME/.config/retyc/config.yaml"; do
     [ -f "$cfg" ] && { echo "--- config $cfg"; sed 's/^/    /' "$cfg"; }
 done
 
-# Which binary is actually serving, and which API it talks to: a dev build and a
-# prod build differ only in their default API URL, and mixing them up silently
-# changes the latency the whole benchmark measures.
+# Which binary is actually serving, and which API it talks to: a wrong API URL
+# silently changes the latency the whole benchmark measures.
 pid=$(pgrep -f 'webdav serve' | head -1)
 if [ -n "$pid" ]; then
     echo "--- webdav server (PID $pid)"
@@ -90,8 +89,7 @@ if [ -n "$api_url" ]; then
         curl -sk -o /dev/null -w "    API round-trip : %{time_total}s\n" --max-time 10 "$api_url" || true
     done
 else
-    echo "API not detected: no config.yaml, the binary uses its build-mode default."
-    echo "  dev  -> https://api.triplesfer.traefik.me     prod -> https://api.retyc.com"
+    echo "API not detected: no config.yaml, the binary uses its default (https://api.retyc.com)."
     echo "  rerun with API_URL=<url> to measure the API latency itself"
 fi
 # Only a cold storage space cache makes this a proxy for one API round-trip; a warm

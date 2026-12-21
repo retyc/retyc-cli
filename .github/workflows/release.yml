@@ -37,8 +37,8 @@ jobs:
           git tag "${tag}" "${GITHUB_SHA}"
           git push origin "refs/tags/${tag}"
 
-  # Binaries, packages, and the images (vX.Y.Z, latest unless a pre-release,
-  # and the dev image), all from .goreleaser.yaml.
+  # Binaries, packages, and the images (vX.Y.Z, latest unless a pre-release),
+  # all from .goreleaser.yaml.
   goreleaser:
     name: GoReleaser
     needs: [ci, package]

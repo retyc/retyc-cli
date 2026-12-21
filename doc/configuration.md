@@ -235,8 +235,8 @@ protocol, never a header); a collector that is down is not reported.
 - **TLS or proxy errors**: check the variables of
   [Behind a corporate proxy](#behind-a-corporate-proxy).
 
-## Development builds
+## Self-signed certificates
 
-Binaries built without `-tags prod` (`go build .`) use `.retyc/` in the current directory
-and the development API. `--insecure` / `-k`, `insecure: true` or `RETYC_INSECURE` skip TLS
-verification and accept a plain `http://` API; release binaries have no such option.
+`--insecure` / `-k`, `insecure: true` or `RETYC_INSECURE` skip TLS verification and accept
+a plain `http://` API, for a test or development server only. Combine with `api.base_url`
+and, to keep that login apart, `RETYC_CONFIG_DIR`.

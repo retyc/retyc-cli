@@ -86,10 +86,9 @@ jobs:
           go run golang.org/x/vuln/cmd/govulncheck@latest ./...
           cd core && go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-      # The tests already compiled the dev build; this one checks the files
-      # behind the `prod` tag, without cgo as in the release.
-      - name: Build (prod)
-        run: CGO_ENABLED=0 go build -tags prod ./...
+      # Without cgo, as in the release.
+      - name: Build
+        run: CGO_ENABLED=0 go build ./...
 
       # The core alone, on the platforms rclone builds for that the CLI does
       # not: its dependencies must hold there too.

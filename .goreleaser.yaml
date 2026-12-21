@@ -19,8 +19,6 @@ builds:
     binary: retyc
     env:
       - CGO_ENABLED=0
-    flags:
-      - -tags=prod
     ldflags:
       - -s -w -X github.com/retyc/retyc-cli/cmd.Version={{ .Version }}
     goos:
@@ -40,19 +38,6 @@ builds:
         goarch: arm64
       - goos: netbsd
         goarch: arm64
-  # Development build (no `prod` tag: dev API default, `--insecure`), for the
-  # dev image only: no archive, package nor checksum.
-  - id: retyc-dev
-    main: .
-    binary: retyc
-    env:
-      - CGO_ENABLED=0
-    ldflags:
-      - -s -w -X github.com/retyc/retyc-cli/cmd.Version={{ .Version }}
-    goos:
-      - linux
-    goarch:
-      - amd64
 
 # macOS universal binary (arm64 + amd64) — required by the MCPB bundle, where
 # platform selection is per-OS only (no architecture dimension in the manifest).
@@ -174,19 +159,6 @@ dockers_v2:
     flags:
       # Not in a snapshot: the default docker driver refuses attestations.
       - "{{ if not .IsSnapshot }}--provenance=mode=max,version=v1{{ end }}"
-    build_args:
-      VERSION: "{{ .Version }}"
-    labels:
-      org.opencontainers.image.revision: "{{ .FullCommit }}"
-      org.opencontainers.image.created: "{{ .Date }}"
-  - id: retyc-dev
-    ids: [retyc-dev]
-    images:
-      - ghcr.io/retyc/retyc-cli-dev
-    tags:
-      - "{{ .Tag }}"
-    platforms:
-      - linux/amd64
     build_args:
       VERSION: "{{ .Version }}"
     labels:

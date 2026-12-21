@@ -8,7 +8,7 @@
 # RETYC_WEBDAV_PASSWORD, RETYC_CONFIG_DIR, RETYC_ENV_FILE.
 
 api:
-  base_url: https://api.retyc.com   # dev build (no -tags prod): https://api.triplesfer.traefik.me
+  base_url: https://api.retyc.com
   unsafe_write: false               # acknowledge uploads before the API has stored them
   concurrency:                      # 1 to 32
     list: 4                         # listing pages fetched at once
@@ -63,5 +63,4 @@ mount:                              # `retyc fs mount` (Linux)
     addr: ""                        # metrics and probes listener; empty: disabled
     labels: []                      # constant labels, "key=value"
 
-# Dev builds only (go build . without -tags prod):
-# insecure: false                   # skip TLS verification (-k)
+# insecure: false                   # skip TLS verification (-k): test servers only

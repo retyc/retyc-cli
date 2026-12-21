@@ -5,7 +5,7 @@
 // terminal session, and is automatically wiped after TTL seconds.
 //
 // Each identity is stored under the ID of its user key ("retyc:identity:<key id>"),
-// so that two accounts (or the dev and prod builds) used in the same session do
+// so that two accounts (or two APIs) used in the same session do
 // not overwrite each other's cache.
 package keyring
 

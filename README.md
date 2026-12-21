@@ -62,7 +62,7 @@ sudo zypper install https://github.com/retyc/retyc-cli/releases/download/vX.Y.Z/
 ```sh
 git clone https://github.com/retyc/retyc-cli.git
 cd retyc-cli
-go build -tags prod -ldflags "-X github.com/retyc/retyc-cli/cmd.Version=$(git describe --tags --match 'v*' --always)" -o retyc .
+go build -ldflags "-X github.com/retyc/retyc-cli/cmd.Version=$(git describe --tags --match 'v*' --always)" -o retyc .
 ```
 
 ### With Docker
@@ -149,14 +149,14 @@ Full guide: [doc/retycfs.md](doc/retycfs.md) · Website: <https://retycfs.com>
 ## Development
 
 ```sh
-# Run in dev mode
+# Run
 go run . --help
 
 # Run tests
 go test -race ./...
 
-# Production build
-go build -tags prod -ldflags "-X github.com/retyc/retyc-cli/cmd.Version=v0.1.0" -o retyc .
+# Build
+go build -ldflags "-X github.com/retyc/retyc-cli/cmd.Version=v0.1.0" -o retyc .
 ```
 
 ---

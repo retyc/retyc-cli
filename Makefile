@@ -5,18 +5,13 @@ BINARY   := retyc
 VERSION  ?= $(shell git describe --tags --match 'v*' --always --dirty 2>/dev/null || echo "dev")
 LDFLAGS  := -X $(MODULE)/cmd.Version=$(VERSION)
 
-.PHONY: all build build-prod test test-coverage vet lint lint-fix clean install goreleaser goreleaser-full goreleaser-quick mcpb
+.PHONY: all build test test-coverage vet lint lint-fix clean install goreleaser goreleaser-full goreleaser-quick mcpb
 
-## Default target: dev build (config in .retyc/ relative to CWD)
 all: build
 
-## Dev build — no prod tag, config dir is .retyc/ (CWD)
+## Build the binary (config dir ~/.config/retyc/, or RETYC_CONFIG_DIR)
 build:
 	go build -ldflags "$(LDFLAGS)" -o $(BINARY) .
-
-## Prod build — config dir is ~/.config/retyc/ (XDG)
-build-prod:
-	go build -tags prod -ldflags "$(LDFLAGS)" -o $(BINARY) .
 
 ## Run tests with race detector, in both modules
 test:
@@ -48,9 +43,9 @@ clean:
 	rm -f $(BINARY)
 	rm -fr ./dist
 
-## Install prod binary to GOBIN (defaults to ~/go/bin)
+## Install the binary to GOBIN (defaults to ~/go/bin)
 install:
-	go install -tags prod -ldflags "$(LDFLAGS)" .
+	go install -ldflags "$(LDFLAGS)" .
 
 ## Simple local release (every target, signed as in CI)
 goreleaser: goreleaser-full

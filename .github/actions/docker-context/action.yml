@@ -6,7 +6,7 @@ description: >-
 
 inputs:
   id:
-    description: The goreleaser build id (retyc, retyc-dev)
+    description: The goreleaser build id (retyc)
     required: true
   version:
     description: "The version compiled in (`git describe`, the API refuses `dev`)"
