@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"filippo.io/age"
@@ -127,10 +128,16 @@ func GetTransferInfo(
 // The passphrase (when needed) must be set in p.Passphrase or p.GeneratePassphrase
 // must be true; no interactive prompt is performed.
 // reader is used to obtain the user's AGE key passphrase.
+// progress receives the name each file has in the transfer.
 func SendTransfer(
 	ctx context.Context, cfg *config.Config, client *api.Client,
 	p SendTransferParams, reader PassphraseReader, progress ProgressFn,
 ) (result *SendTransferResult, err error) {
+	sources, err := transferSources(p)
+	if err != nil {
+		return nil, err
+	}
+
 	userKey, err := client.GetActiveKey(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("fetching encryption key: %w", err)
@@ -219,9 +226,9 @@ func SendTransfer(
 		sessionPrivKeyEncForPassphrase = sesEnc
 	}
 
-	for _, filePath := range p.FilePaths {
-		if uploadErr := uploadTransferFile(ctx, client, share.ID, filePath, sessionPubKey, progress); uploadErr != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(filePath), uploadErr)
+	for _, src := range sources {
+		if uploadErr := uploadTransferFile(ctx, client, share.ID, src, sessionPubKey, progress); uploadErr != nil {
+			return nil, fmt.Errorf("%s: %w", src.Name, uploadErr)
 		}
 	}
 
@@ -448,11 +455,52 @@ func EnableTransfer(ctx context.Context, client *api.Client, shareID string) err
 	return nil
 }
 
-// uploadTransferFile encrypts and uploads a single file in chunks to shareID.
+// transferSources returns the files of p, FilePaths first, each with the name
+// it has in the transfer. Only the names chosen by the caller are checked: the
+// base of a local path may hold a backslash on Unix.
+func transferSources(p SendTransferParams) ([]TransferSource, error) {
+	sources := make([]TransferSource, 0, len(p.FilePaths)+len(p.Sources))
+	for _, path := range p.FilePaths {
+		sources = append(sources, TransferSource{Path: path, Name: filepath.Base(path)})
+	}
+	for _, src := range p.Sources {
+		if src.Name == "" {
+			src.Name = filepath.Base(src.Path)
+		} else if err := checkTransferName(src.Name); err != nil {
+			return nil, err
+		}
+		sources = append(sources, src)
+	}
+
+	return sources, nil
+}
+
+// checkTransferName refuses a name that is not a clean relative path with "/"
+// separators on every platform, whichever one the recipient uses.
+func checkTransferName(name string) error {
+	if strings.Contains(name, `\`) {
+		return fmt.Errorf("invalid file name %q: backslash not allowed", name)
+	}
+	if len(name) >= 2 && name[1] == ':' && ('a' <= name[0]|0x20 && name[0]|0x20 <= 'z') {
+		return fmt.Errorf("invalid file name %q: drive letter not allowed", name)
+	}
+	for segment := range strings.SplitSeq(name, "/") {
+		switch segment {
+		case "", ".", "..":
+			return fmt.Errorf("invalid file name %q: not a clean relative path", name)
+		}
+	}
+
+	return nil
+}
+
+// uploadTransferFile encrypts and uploads a single file in chunks to shareID,
+// under src.Name.
 func uploadTransferFile(
-	ctx context.Context, client *api.Client, shareID, filePath, sessionPubKey string, progress ProgressFn,
+	ctx context.Context, client *api.Client, shareID string, src TransferSource, sessionPubKey string,
+	progress ProgressFn,
 ) error {
-	f, err := os.Open(filePath) //nolint:gosec // G304: path comes from validated user argument
+	f, err := os.Open(src.Path)
 	if err != nil {
 		return err
 	}
@@ -463,13 +511,12 @@ func uploadTransferFile(
 		return err
 	}
 
-	name := filepath.Base(filePath)
-	mimeType := mime.TypeByExtension(filepath.Ext(filePath))
+	mimeType := mime.TypeByExtension(filepath.Ext(src.Name))
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
 	}
 
-	nameEnc, err := crypto.EncryptStringForKeys(name, []string{sessionPubKey})
+	nameEnc, err := crypto.EncryptStringForKeys(src.Name, []string{sessionPubKey})
 	if err != nil {
 		return fmt.Errorf("encrypting filename: %w", err)
 	}
@@ -483,7 +530,7 @@ func uploadTransferFile(
 		return fmt.Errorf("registering file: %w", err)
 	}
 
-	return UploadChunks(ctx, f, info.Size(), name, sessionPubKey, progress,
+	return UploadChunks(ctx, f, info.Size(), src.Name, sessionPubKey, progress,
 		func(ctx context.Context, chunkID int, data []byte) error {
 			return client.UploadChunk(ctx, fileModel.ID, chunkID, data)
 		})

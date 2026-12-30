@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,8 @@ type transferServer struct {
 	mu       sync.Mutex
 	creates  []map[string]any
 	shares   int
+	requests int
+	files    []map[string]any
 	complete map[string]any
 	deleted  bool
 }
@@ -40,6 +43,7 @@ type transferServer struct {
 func (s *transferServer) handler(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.requests++
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/user/me/key/active":
 		_ = json.NewEncoder(w).Encode(api.UserKey{ID: "k1", PublicKey: s.userKey.Recipient().String()})
@@ -59,6 +63,11 @@ func (s *transferServer) handler(w http.ResponseWriter, r *http.Request) {
 		s.shares++
 		_ = json.NewEncoder(w).Encode(api.ShareCreateResponse{ID: "sh1", PublicKeys: s.publicKeys})
 	case r.Method == http.MethodPost && r.URL.Path == "/share/sh1/file":
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			s.t.Errorf("decoding file body: %v", err)
+		}
+		s.files = append(s.files, body)
 		_ = json.NewEncoder(w).Encode(api.FileModel{ID: "f1", ChunkCount: 1})
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/file/f1/"):
 		w.WriteHeader(http.StatusCreated)
@@ -318,6 +327,123 @@ func TestGetTransferInfo_OwnerAndRecipient(t *testing.T) {
 			}
 			if got, want := len(res.Details.Recipients), map[bool]int{true: 1, false: 0}[owner]; got != want {
 				t.Errorf("recipients = %d, want %d", got, want)
+			}
+		})
+	}
+}
+
+// sentFile is a file of a transfer as its recipients see it.
+type sentFile struct{ name, mimeType string }
+
+// sentFiles decrypts the names and types of the files registered on s.
+func (s *transferServer) sentFiles(t *testing.T) []sentFile {
+	t.Helper()
+	keyEnc, _ := s.complete["session_private_key_enc"].(string)
+	key, err := crypto.DecryptToString(keyEnc, s.userKey)
+	if err != nil {
+		t.Fatalf("decrypting session key: %v", err)
+	}
+	session, err := crypto.ParseIdentity(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := make([]sentFile, 0, len(s.files))
+	for _, f := range s.files {
+		nameEnc, _ := f["name_enc"].(string)
+		typeEnc, _ := f["type_enc"].(string)
+		name, err := crypto.DecryptToString(nameEnc, session)
+		if err != nil {
+			t.Fatalf("decrypting name: %v", err)
+		}
+		mimeType, err := crypto.DecryptToString(typeEnc, session)
+		if err != nil {
+			t.Fatalf("decrypting type: %v", err)
+		}
+		files = append(files, sentFile{name, mimeType})
+	}
+
+	return files
+}
+
+// FilePaths are named by their base, Sources by their Name, or by the base of
+// their Path without one. The recipients and the progress see the same names,
+// so two files with the same base in different folders stay apart.
+func TestSendTransfer_FileNames(t *testing.T) {
+	s := &transferServer{t: t, userKey: mustKeyPair(t)}
+	srv := httptest.NewServer(http.HandlerFunc(s.handler))
+	t.Cleanup(srv.Close)
+
+	dir := t.TempDir()
+	local := func(rel string) string {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		return path
+	}
+
+	var mu sync.Mutex
+	progressed := map[string]int{}
+	_, err := SendTransfer(context.Background(), nil, newKeyTestClient(srv), SendTransferParams{
+		FilePaths: []string{local("plain/a.png")},
+		Sources: []TransferSource{
+			{Path: local("p/2025/devis.pdf"), Name: "Projet/2025/devis.pdf"},
+			{Path: local("p/2026/devis.pdf"), Name: "Projet/2026/devis.pdf"},
+			{Path: local("p/b.png")},
+			{Path: local("p/blob"), Name: "Projet/..c: d.png"},
+		},
+		Passphrase: transferTestPassphrase,
+		ExpireSecs: 3600,
+	}, nil, func(name string, n int, _ int64) {
+		mu.Lock()
+		defer mu.Unlock()
+		progressed[name] += n
+	})
+	if err != nil {
+		t.Fatalf("SendTransfer() error = %v", err)
+	}
+
+	want := []sentFile{
+		{"a.png", "image/png"},
+		{"Projet/2025/devis.pdf", "application/pdf"},
+		{"Projet/2026/devis.pdf", "application/pdf"},
+		{"b.png", "image/png"},
+		{"Projet/..c: d.png", "image/png"},
+	}
+	if got := s.sentFiles(t); !slices.Equal(got, want) {
+		t.Errorf("files sent = %q, want %q", got, want)
+	}
+	for _, f := range want {
+		if progressed[f.name] != len("hello") {
+			t.Errorf("progress of %q = %d bytes, want %d", f.name, progressed[f.name], len("hello"))
+		}
+	}
+	if len(progressed) != len(want) {
+		t.Errorf("progress names = %v, want %d names", progressed, len(want))
+	}
+}
+
+// An invalid name is refused before any request, wherever it is in the list.
+func TestSendTransfer_InvalidSourceName(t *testing.T) {
+	for _, name := range []string{
+		"/etc/passwd", "/", "C:/a.txt", "c:a.txt", `a\b.txt`, `\\srv\a.txt`,
+		"a//b.txt", "a/", ".", "..", "./a.txt", "a/./b.txt", "../a.txt", "a/../b.txt", "a/..",
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &transferServer{t: t, userKey: mustKeyPair(t)}
+			err := sendTestTransfer(t, s, SendTransferParams{
+				Sources:    []TransferSource{{Path: "unused", Name: name}},
+				Passphrase: transferTestPassphrase,
+			})
+			if err == nil || !strings.Contains(err.Error(), "invalid file name") {
+				t.Errorf("SendTransfer() error = %v, want invalid file name", err)
+			}
+			if s.requests != 0 {
+				t.Errorf("%d requests sent, want none", s.requests)
 			}
 		})
 	}

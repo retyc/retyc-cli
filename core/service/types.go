@@ -45,9 +45,23 @@ type TransferInfoResult struct {
 	Files   []TransferFileInfo
 }
 
+// TransferSource is a local file to send under a name of the caller's choice.
+type TransferSource struct {
+	// Path is the local file to read, never a folder: the caller walks it.
+	Path string
+	// Name is the name in the transfer, a relative path with "/" separators to
+	// keep a folder structure ("Project/2025/quote.pdf"). Empty: the base of
+	// Path. An absolute path, a drive letter, a backslash and an empty, "." or
+	// ".." segment are refused.
+	Name string
+}
+
 // SendTransferParams holds the parameters for creating and uploading a new transfer.
 type SendTransferParams struct {
-	FilePaths          []string
+	// FilePaths are local files, each sent under its base name.
+	FilePaths []string
+	// Sources are local files sent under a chosen name, after FilePaths.
+	Sources            []TransferSource
 	Title              string
 	Message            string
 	Passphrase         string
