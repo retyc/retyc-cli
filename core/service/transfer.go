@@ -539,19 +539,28 @@ func uploadTransferFile(
 		})
 }
 
-// GenerateTransferPassphrase generates a cryptographically secure 32-character passphrase
-// drawn uniformly from the 94 printable non-space ASCII characters (0x21–0x7E).
+// GenerateTransferPassphrase returns a random transfer passphrase in the format
+// of the web app, such as "k7Qm-x2Ph-9tRw-c4Ns-Ha3e": 20 characters drawn
+// uniformly out of 56 (about 116 bits), without those that look alike (0/O,
+// 1/l/I) since the recipient may have to type it.
 func GenerateTransferPassphrase() (string, error) {
-	const chars = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
-	maxChar := big.NewInt(int64(len(chars)))
-	result := make([]byte, 32)
+	const (
+		chars       = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+		groups      = 5
+		groupLength = 4
+	)
+	bound := big.NewInt(int64(len(chars)))
+	result := make([]byte, 0, groups*(groupLength+1)-1)
 
-	for i := range result {
-		n, err := cryptorand.Int(cryptorand.Reader, maxChar)
+	for i := range groups * groupLength {
+		if i > 0 && i%groupLength == 0 {
+			result = append(result, '-')
+		}
+		n, err := cryptorand.Int(cryptorand.Reader, bound)
 		if err != nil {
 			return "", err
 		}
-		result[i] = chars[n.Int64()]
+		result = append(result, chars[n.Int64()])
 	}
 
 	return string(result), nil

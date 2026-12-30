@@ -53,17 +53,6 @@ func TestFormatExpiry(t *testing.T) {
 	}
 }
 
-func TestGenerateTransferPassphrase_Length(t *testing.T) {
-	p, err := service.GenerateTransferPassphrase()
-	if err != nil {
-		t.Fatalf("service.GenerateTransferPassphrase() error = %v", err)
-	}
-
-	if len(p) != 32 {
-		t.Errorf("passphrase length = %d, want 32", len(p))
-	}
-}
-
 func TestGenerateTransferPassphrase_Charset(t *testing.T) {
 	p, err := service.GenerateTransferPassphrase()
 	if err != nil {

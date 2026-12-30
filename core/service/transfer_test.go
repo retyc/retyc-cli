@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -479,5 +480,28 @@ func TestSendTransfer_WebURL(t *testing.T) {
 				t.Errorf("GET /details calls = %d, want %d", s.details, tt.details)
 			}
 		})
+	}
+}
+
+// The format is the one of the web app: five groups of four, without the
+// characters that look alike.
+func TestGenerateTransferPassphrase(t *testing.T) {
+	format := regexp.MustCompile(`^[a-km-np-zA-HJ-NP-Z2-9]{4}(-[a-km-np-zA-HJ-NP-Z2-9]{4}){4}$`)
+	seen := map[rune]bool{}
+	for range 200 {
+		p, err := GenerateTransferPassphrase()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !format.MatchString(p) {
+			t.Fatalf("passphrase %q does not match %s", p, format)
+		}
+		for _, r := range p {
+			seen[r] = true
+		}
+	}
+	// 4000 draws: a character of the alphabet is missing once in 10^29 runs.
+	if len(seen) != 56+1 {
+		t.Errorf("%d distinct characters, want the 56 of the alphabet and the dash", len(seen))
 	}
 }
