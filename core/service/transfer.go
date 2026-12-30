@@ -409,6 +409,21 @@ func DownloadTransfer(
 	for i, f := range decFiles {
 		names[i] = f.name
 	}
+	if p.KeepTree {
+		localNames := localTreeNames(names, platformTreeRules())
+		files := make([]treeFile, len(decFiles))
+		for i, f := range decFiles {
+			files[i] = treeFile{f.TransferFile, localNames[i]}
+		}
+		if err := os.MkdirAll(outputDir, 0o700); err != nil {
+			return nil, fmt.Errorf("creating output directory: %w", err)
+		}
+		if err := downloadTree(ctx, client, outputDir, files, sessionIdentity, progress); err != nil {
+			return nil, err
+		}
+
+		return &DownloadTransferResult{OutputDir: outputDir, Files: localNames}, nil
+	}
 	localNames := localFileNames(names)
 
 	if _, err := os.Stat(outputDir); err == nil {

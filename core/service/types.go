@@ -82,12 +82,19 @@ type DownloadTransferParams struct {
 	ShareID    string
 	OutputDir  string
 	Passphrase string // optional — only needed when the user has no key for this transfer
+	// KeepTree recreates the folders of the names ("Project/2025/quote.pdf")
+	// under OutputDir instead of writing every file directly in it. The names
+	// come from the sender: they are sanitized, and nothing is written outside
+	// OutputDir, not even through a symbolic link found there.
+	KeepTree bool
 }
 
 // DownloadTransferResult holds the result of a successful transfer download.
 type DownloadTransferResult struct {
 	OutputDir string
-	Files     []string
+	// Files are the names written under OutputDir. With KeepTree they are
+	// relative paths with "/" separators.
+	Files []string
 }
 
 // — Dataroom result types ————————————————————————————————————————————————————

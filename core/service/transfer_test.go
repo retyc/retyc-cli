@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -217,6 +220,9 @@ type recipientServer struct {
 
 	mu      sync.Mutex
 	details int
+	// names are the decrypted names of the files; nil is one "hello.txt".
+	names  []string
+	chunks int
 }
 
 func (s *recipientServer) handler(w http.ResponseWriter, r *http.Request) {
@@ -242,16 +248,32 @@ func (s *recipientServer) handler(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && r.URL.Path == "/share/sh1":
 		s.writeShare(w, false)
 	case r.Method == http.MethodGet && r.URL.Path == "/share/sh1/files":
-		name, err := crypto.EncryptStringForKeys("hello.txt", []string{sessPub})
-		if err != nil {
-			s.t.Error(err)
+		names := s.names
+		if names == nil {
+			names = []string{"hello.txt"}
 		}
-		_ = json.NewEncoder(w).Encode(api.TransferFilePage{
-			Items: []api.TransferFile{{ID: "f1", NameEnc: name, OriginalSize: 5, ChunkCount: 1}},
-			Total: 1, Page: 1, Pages: 1,
-		})
-	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/file/f1/"):
-		chunk, err := crypto.EncryptBinaryForKey([]byte("hello"), sessPub)
+		page := api.TransferFilePage{Total: len(names), Page: 1, Pages: 1}
+		for i, name := range names {
+			enc, err := crypto.EncryptStringForKeys(name, []string{sessPub})
+			if err != nil {
+				s.t.Error(err)
+			}
+			page.Items = append(page.Items, api.TransferFile{
+				ID: fmt.Sprintf("f%d", i+1), NameEnc: enc, OriginalSize: 5, ChunkCount: 1,
+			})
+		}
+		_ = json.NewEncoder(w).Encode(page)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/file/f"):
+		content := "hello"
+		if s.names != nil {
+			for i := range s.names {
+				if strings.HasPrefix(r.URL.Path, fmt.Sprintf("/file/f%d/", i+1)) {
+					content = fmt.Sprintf("file%d", i+1)
+				}
+			}
+		}
+		s.chunks++
+		chunk, err := crypto.EncryptBinaryForKey([]byte(content), sessPub)
 		if err != nil {
 			s.t.Error(err)
 		}
@@ -480,6 +502,205 @@ func TestSendTransfer_WebURL(t *testing.T) {
 				t.Errorf("GET /details calls = %d, want %d", s.details, tt.details)
 			}
 		})
+	}
+}
+
+// downloadTestTree downloads a transfer holding names into out with KeepTree. The
+// content of the nth file is "file<n>".
+func downloadTestTree(
+	t *testing.T, s *recipientServer, out string, progress ProgressFn,
+) (*DownloadTransferResult, error) {
+	t.Helper()
+	s.t, s.userKey, s.sessKey = t, mustKeyPair(t), mustKeyPair(t)
+
+	return DownloadTransfer(context.Background(), &config.Config{}, newRecipientTestClient(t, s),
+		DownloadTransferParams{ShareID: "sh1", OutputDir: out, KeepTree: true}, transferTestReader, progress)
+}
+
+// listTree returns every file under dir, as slash-separated relative paths.
+func listTree(t *testing.T, dir string) []string {
+	t.Helper()
+	var files []string
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		files = append(files, filepath.ToSlash(rel))
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(files)
+
+	return files
+}
+
+func TestDownloadTransfer_KeepTree(t *testing.T) {
+	parent := t.TempDir()
+	out := filepath.Join(parent, "out")
+	s := &recipientServer{names: []string{
+		"Projet/2025/devis.txt", "Projet/2026/devis.txt", "../../evil.txt", "/etc/passwd",
+		// "x.part" must survive the download of "x", which comes after it.
+		"x.part", "x",
+	}}
+	var progressed []string
+	res, err := downloadTestTree(t, s, out, func(name string, _ int, _ int64) { progressed = append(progressed, name) })
+	if err != nil {
+		t.Fatalf("DownloadTransfer() error = %v", err)
+	}
+	want := []string{
+		"Projet/2025/devis.txt", "Projet/2026/devis.txt", "_/_/evil.txt", "etc/passwd", "x.part", "x",
+	}
+	if !slices.Equal(res.Files, want) {
+		t.Fatalf("Files = %q, want %q", res.Files, want)
+	}
+	if !slices.Equal(progressed, want) {
+		t.Errorf("progress names = %q, want %q", progressed, want)
+	}
+	for i, name := range want {
+		got, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name))) //nolint:gosec // test path
+		if wantContent := fmt.Sprintf("file%d", i+1); err != nil || string(got) != wantContent {
+			t.Errorf("%s = %q, %v, want %q", name, got, err, wantContent)
+		}
+	}
+	// Nothing beside the output directory, no partial file in it.
+	onDisk := make([]string, 0, len(want))
+	for _, name := range want {
+		onDisk = append(onDisk, "out/"+name)
+	}
+	slices.Sort(onDisk)
+	if got := listTree(t, parent); !slices.Equal(got, onDisk) {
+		t.Errorf("files on disk = %q, want %q", got, onDisk)
+	}
+}
+
+// What is already in the output directory is neither overwritten nor followed
+// out of it, and the refusal comes before any download.
+func TestDownloadTransfer_KeepTreeExisting(t *testing.T) {
+	symlink := func(t *testing.T, target, link string) {
+		t.Helper()
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("no symlink: %v", err)
+		}
+	}
+	for _, tt := range []struct {
+		name    string
+		prepare func(t *testing.T, out, outside string)
+		exists  bool
+	}{
+		{name: "file", exists: true, prepare: func(t *testing.T, out, _ string) {
+			t.Helper()
+			if err := os.Mkdir(filepath.Join(out, "a"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(out, "a", "b.txt"), []byte("mine"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "folder linked outside", prepare: func(t *testing.T, out, outside string) {
+			t.Helper()
+			symlink(t, outside, filepath.Join(out, "a"))
+		}},
+		{name: "file linked outside", exists: true, prepare: func(t *testing.T, out, outside string) {
+			t.Helper()
+			if err := os.Mkdir(filepath.Join(out, "a"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			symlink(t, filepath.Join(outside, "new.txt"), filepath.Join(out, "a", "b.txt"))
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			out, outside := t.TempDir(), t.TempDir()
+			tt.prepare(t, out, outside)
+			before := listTree(t, out)
+
+			s := &recipientServer{names: []string{"first.txt", "a/b.txt"}}
+			_, err := downloadTestTree(t, s, out, nil)
+			if err == nil {
+				t.Fatal("DownloadTransfer() succeeded, want an error")
+			}
+			if got := errors.Is(err, ErrFileExists); got != tt.exists {
+				t.Errorf("error = %v, is ErrFileExists = %v, want %v", err, got, tt.exists)
+			}
+			if s.chunks != 0 {
+				t.Errorf("%d chunks downloaded, want none", s.chunks)
+			}
+			if got := listTree(t, out); !slices.Equal(got, before) {
+				t.Errorf("output = %q, want %q", got, before)
+			}
+			if got := listTree(t, outside); len(got) != 0 {
+				t.Errorf("written outside: %q", got)
+			}
+		})
+	}
+}
+
+// Without KeepTree the files stay in one directory.
+func TestDownloadTransfer_FlatByDefault(t *testing.T) {
+	s := &recipientServer{t: t, userKey: mustKeyPair(t), sessKey: mustKeyPair(t), names: []string{"a/x.txt", "b/x.txt"}}
+	out := filepath.Join(t.TempDir(), "out")
+	res, err := DownloadTransfer(context.Background(), &config.Config{}, newRecipientTestClient(t, s),
+		DownloadTransferParams{ShareID: "sh1", OutputDir: out}, transferTestReader, nil)
+	if err != nil {
+		t.Fatalf("DownloadTransfer() error = %v", err)
+	}
+	if want := []string{"x.txt", "x (2).txt"}; !slices.Equal(res.Files, want) {
+		t.Errorf("Files = %q, want %q", res.Files, want)
+	}
+	if got, want := listTree(t, out), []string{"x (2).txt", "x.txt"}; !slices.Equal(got, want) {
+		t.Errorf("files on disk = %q, want %q", got, want)
+	}
+}
+
+func TestLocalTreeNames(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		rules treeRules
+		in    []string
+		want  []string
+	}{
+		{
+			name: "every platform",
+			in:   []string{"a//b/./c", "", "/", "..", "a/../../b", "x\x1b/y\n", `C:\a`, "d/", "README", "readme"},
+			want: []string{"a/b/c", "_", "_ (2)", "_ (3)", "a/_/_/b", "x_/y_", `C:\a`, "d", "README", "readme"},
+		},
+		{
+			name: "file named as a folder",
+			in:   []string{"a", "a/b", "a/b/c", "a (2)"},
+			want: []string{"a (2)", "a/b (2)", "a/b/c", "a (2) (2)"},
+		},
+		{
+			name:  "case-insensitive",
+			rules: treeRules{foldCase: true},
+			in:    []string{"Doc/a.txt", "doc/A.txt", "DOC/b.txt", "doc"},
+			want:  []string{"Doc/a.txt", "Doc/A (2).txt", "Doc/b.txt", "doc (2)"},
+		},
+		{
+			name:  "Windows names",
+			rules: treeRules{foldCase: true, windows: true},
+			in: []string{
+				`..\..\a`, `C:\w\a`, "C:/w/a", `\\srv\s\a`, "f.txt:ads", "f.txt::$DATA", `q?*<>|".txt`,
+				"NUL", "con.txt", "aux .tar.gz", "Com1/x", "LPT\u00b2", "CONIN$", "console", "COM", "e. .", ".. /z",
+			},
+			want: []string{
+				".._.._a", "C__w_a", "C_/w/a", "__srv_s_a", "f.txt_ads", "f.txt__$DATA", "q______.txt",
+				"_NUL", "_con.txt", "_aux .tar.gz", "_Com1/x", "_LPT\u00b2", "_CONIN$", "console", "COM", "e. _", ".._/z",
+			},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := localTreeNames(tt.in, tt.rules); !slices.Equal(got, tt.want) {
+				t.Errorf("localTreeNames(%q)\n got %q\nwant %q", tt.in, got, tt.want)
+			}
+		})
+	}
+	if got, want := platformTreeRules(), (treeRules{
+		foldCase: runtime.GOOS == "windows" || runtime.GOOS == "darwin", windows: runtime.GOOS == "windows",
+	}); got != want {
+		t.Errorf("platformTreeRules() = %+v, want %+v", got, want)
 	}
 }
 
