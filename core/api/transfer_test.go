@@ -47,6 +47,36 @@ func TestListTransfers(t *testing.T) {
 	}
 }
 
+// The sender of a received transfer; both fields are null for a transfer whose
+// owner is gone and absent from an older API.
+func TestListTransfers_Owner(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"items":[
+			{"id":"a","owner_email":"ada@example.com","owner_full_name":"Ada Lovelace"},
+			{"id":"b","owner_email":null,"owner_full_name":null},
+			{"id":"c"}]}`))
+	}))
+	defer srv.Close()
+
+	page, err := newTestClient(srv).ListTransfers(context.Background(), "received", 1)
+	if err != nil {
+		t.Fatalf("ListTransfers() error = %v", err)
+	}
+	if len(page.Items) != 3 {
+		t.Fatalf("items = %d, want 3", len(page.Items))
+	}
+	a := page.Items[0]
+	if a.OwnerEmail == nil || *a.OwnerEmail != "ada@example.com" ||
+		a.OwnerFullName == nil || *a.OwnerFullName != "Ada Lovelace" {
+		t.Errorf("owner = %v, %v, want Ada Lovelace", a.OwnerEmail, a.OwnerFullName)
+	}
+	for _, tr := range page.Items[1:] {
+		if tr.OwnerEmail != nil || tr.OwnerFullName != nil {
+			t.Errorf("owner of %s = %v, %v, want none", tr.ID, tr.OwnerEmail, tr.OwnerFullName)
+		}
+	}
+}
+
 func TestGetTransferDetails(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/share/share-id-123/details" {

@@ -24,6 +24,9 @@ type Transfer struct {
 	DisabledAt *time.Time     `json:"disabled_at"`
 	Slug       string         `json:"slug"`
 	OwnerID    *string        `json:"owner_id"`
+	// OwnerEmail and OwnerFullName are the sender, nil when the API has none.
+	OwnerEmail    *string `json:"owner_email"`
+	OwnerFullName *string `json:"owner_full_name"`
 }
 
 // TransferPage is a paginated list of transfers.
