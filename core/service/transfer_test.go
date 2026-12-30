@@ -30,6 +30,7 @@ type transferServer struct {
 	userKey    *age.HybridIdentity
 	publicKeys []string
 	keyless    bool
+	webURL     string // web_url of POST /share, "" for an older API
 
 	mu       sync.Mutex
 	creates  []map[string]any
@@ -38,6 +39,7 @@ type transferServer struct {
 	files    []map[string]any
 	complete map[string]any
 	deleted  bool
+	details  int
 }
 
 func (s *transferServer) handler(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +63,7 @@ func (s *transferServer) handler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.shares++
-		_ = json.NewEncoder(w).Encode(api.ShareCreateResponse{ID: "sh1", PublicKeys: s.publicKeys})
+		_ = json.NewEncoder(w).Encode(api.ShareCreateResponse{ID: "sh1", PublicKeys: s.publicKeys, WebURL: s.webURL})
 	case r.Method == http.MethodPost && r.URL.Path == "/share/sh1/file":
 		var body map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -76,7 +78,8 @@ func (s *transferServer) handler(w http.ResponseWriter, r *http.Request) {
 			s.t.Errorf("decoding complete body: %v", err)
 		}
 	case r.Method == http.MethodGet && r.URL.Path == "/share/sh1/details":
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "sh1"})
+		s.details++
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "sh1", "web_url": "https://details.example/sh1"})
 	case r.Method == http.MethodDelete && r.URL.Path == "/share/sh1/force":
 		s.deleted = true
 		w.WriteHeader(http.StatusNoContent)
@@ -444,6 +447,36 @@ func TestSendTransfer_InvalidSourceName(t *testing.T) {
 			}
 			if s.requests != 0 {
 				t.Errorf("%d requests sent, want none", s.requests)
+			}
+		})
+	}
+}
+
+// The link comes from the creation; the details are read only for an API that
+// does not send it there.
+func TestSendTransfer_WebURL(t *testing.T) {
+	for _, tt := range []struct {
+		name, created, want string
+		details             int
+	}{
+		{"from the creation", "https://create.example/sh1", "https://create.example/sh1", 0},
+		{"older API", "", "https://details.example/sh1", 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &transferServer{t: t, userKey: mustKeyPair(t), webURL: tt.created}
+			srv := httptest.NewServer(http.HandlerFunc(s.handler))
+			t.Cleanup(srv.Close)
+
+			res, err := SendTransfer(context.Background(), nil, newKeyTestClient(srv),
+				SendTransferParams{ToEmails: []string{"a@x"}}, nil, nil)
+			if err != nil {
+				t.Fatalf("SendTransfer() error = %v", err)
+			}
+			if res.WebURL != tt.want {
+				t.Errorf("WebURL = %q, want %q", res.WebURL, tt.want)
+			}
+			if s.details != tt.details {
+				t.Errorf("GET /details calls = %d, want %d", s.details, tt.details)
 			}
 		})
 	}

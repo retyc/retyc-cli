@@ -141,6 +141,7 @@ type ShareCreateResponse struct {
 	ID         string   `json:"id"`
 	Slug       string   `json:"slug"`
 	PublicKeys []string `json:"public_keys"`
+	WebURL     string   `json:"web_url"` // empty from an API that predates it
 }
 
 // FileModel is the response from POST /share/{id}/file.

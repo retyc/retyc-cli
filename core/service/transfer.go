@@ -257,10 +257,13 @@ func SendTransfer(
 
 	out := &SendTransferResult{
 		ID:         share.ID,
+		WebURL:     share.WebURL,
 		Passphrase: passphrase,
 	}
-	if details, detErr := client.GetTransferDetails(ctx, share.ID); detErr == nil {
-		out.WebURL = details.WebURL
+	if out.WebURL == "" {
+		if details, detErr := client.GetTransferDetails(ctx, share.ID); detErr == nil {
+			out.WebURL = details.WebURL
+		}
 	}
 
 	return out, nil
