@@ -128,6 +128,23 @@ func (c *Client) GetTransfer(ctx context.Context, shareID string) (*TransferDeta
 	return &result, nil
 }
 
+// TransferSender is the sender of a transfer.
+type TransferSender struct {
+	Email    string  `json:"email"`
+	FullName *string `json:"full_name"`
+}
+
+// GetTransferSender returns the sender of a transfer (GET /share/{id}/sender),
+// for whoever may read it. It is nil for an anonymous deposit.
+func (c *Client) GetTransferSender(ctx context.Context, shareID string) (*TransferSender, error) {
+	var result *TransferSender
+	if err := c.Get(ctx, "/share/"+shareID+"/sender", &result); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
 // ListFiles returns a paginated list of encrypted files for a given transfer.
 func (c *Client) ListFiles(ctx context.Context, shareID string, page int) (*TransferFilePage, error) {
 	path := fmt.Sprintf("/share/%s/files?page=%d", shareID, page)

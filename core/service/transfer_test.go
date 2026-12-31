@@ -223,6 +223,13 @@ type recipientServer struct {
 	// names are the decrypted names of the files; nil is one "hello.txt".
 	names  []string
 	chunks int
+
+	noKey      bool   // the user has no key
+	outsider   bool   // the user's key is not one of the transfer's
+	passphrase string // of the transfer, "" for none
+	message    string // message_enc, as is
+	badChunks  bool   // the chunks are not encrypted for the transfer
+	badName    bool   // the names are not encrypted for the transfer
 }
 
 func (s *recipientServer) handler(w http.ResponseWriter, r *http.Request) {
@@ -230,6 +237,8 @@ func (s *recipientServer) handler(w http.ResponseWriter, r *http.Request) {
 	defer s.mu.Unlock()
 	sessPub := s.sessKey.Recipient().String()
 	switch {
+	case s.noKey && r.URL.Path == "/user/me/key/active":
+		_, _ = w.Write([]byte("null"))
 	case r.Method == http.MethodGet && r.URL.Path == "/user/me/key/active":
 		enc, err := cryptotest.EncryptWithPassphrase([]byte(s.userKey.String()), transferTestPassphrase)
 		if err != nil {
@@ -254,7 +263,11 @@ func (s *recipientServer) handler(w http.ResponseWriter, r *http.Request) {
 		}
 		page := api.TransferFilePage{Total: len(names), Page: 1, Pages: 1}
 		for i, name := range names {
-			enc, err := crypto.EncryptStringForKeys(name, []string{sessPub})
+			key := sessPub
+			if s.badName {
+				key = s.userKey.Recipient().String()
+			}
+			enc, err := crypto.EncryptStringForKeys(name, []string{key})
 			if err != nil {
 				s.t.Error(err)
 			}
@@ -277,6 +290,9 @@ func (s *recipientServer) handler(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			s.t.Error(err)
 		}
+		if s.badChunks {
+			chunk = []byte("garbage")
+		}
 		_, _ = w.Write(chunk)
 	default:
 		s.t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
@@ -287,7 +303,11 @@ func (s *recipientServer) handler(w http.ResponseWriter, r *http.Request) {
 // writeShare answers the transfer, with its recipients when withRecipients
 // (only /details has them).
 func (s *recipientServer) writeShare(w http.ResponseWriter, withRecipients bool) {
-	priv, err := crypto.EncryptStringForKeys(s.sessKey.String(), []string{s.userKey.Recipient().String()})
+	recipient := s.userKey
+	if s.outsider {
+		recipient = mustKeyPair(s.t)
+	}
+	priv, err := crypto.EncryptStringForKeys(s.sessKey.String(), []string{recipient.Recipient().String()})
 	if err != nil {
 		s.t.Error(err)
 	}
@@ -295,6 +315,23 @@ func (s *recipientServer) writeShare(w http.ResponseWriter, withRecipients bool)
 	out := map[string]any{
 		"id": "sh1", "status": "active", "slug": "x", "use_passphrase": false,
 		"session_private_key_enc": priv, "session_public_key": pub,
+	}
+	if s.message != "" {
+		out["message_enc"] = s.message
+	}
+	if s.passphrase != "" {
+		ephemeral := mustKeyPair(s.t)
+		ephemeralEnc, err := cryptotest.EncryptWithPassphrase([]byte(ephemeral.String()), s.passphrase)
+		if err != nil {
+			s.t.Error(err)
+		}
+		sessEnc, err := crypto.EncryptStringForKeys(s.sessKey.String(), []string{ephemeral.Recipient().String()})
+		if err != nil {
+			s.t.Error(err)
+		}
+		out["use_passphrase"] = true
+		out["ephemeral_private_key_enc"] = ephemeralEnc
+		out["session_private_key_enc_for_passphrase"] = sessEnc
 	}
 	if withRecipients {
 		out["recipients"] = []map[string]any{{"share_id": "sh1", "email": "a@x"}}
@@ -724,5 +761,198 @@ func TestGenerateTransferPassphrase(t *testing.T) {
 	// 4000 draws: a character of the alphabet is missing once in 10^29 runs.
 	if len(seen) != 56+1 {
 		t.Errorf("%d distinct characters, want the 56 of the alphabet and the dash", len(seen))
+	}
+}
+
+// Who opens a transfer, with what, through both functions that read one.
+func TestOpenTransfer(t *testing.T) {
+	const pass = "transfer secret"
+	for _, tt := range []struct {
+		name            string
+		noKey, outsider bool
+		transferPass    string // passphrase of the transfer
+		given           string // passphrase given by the caller
+		want            []error
+		asksKey         bool // the passphrase of the user's key is read
+	}{
+		{name: "recipient", asksKey: true},
+		{name: "recipient, needless passphrase", given: pass, asksKey: true},
+		{name: "recipient, passphrase", transferPass: pass, given: pass},
+		{name: "recipient, wrong passphrase", transferPass: pass, given: "wrong", asksKey: true},
+		{name: "outsider", outsider: true, want: []error{ErrTransferKeyMismatch}, asksKey: true},
+		{name: "outsider, passphrase", outsider: true, transferPass: pass, given: pass},
+		{
+			name: "outsider, wrong passphrase", outsider: true, transferPass: pass, given: "wrong",
+			want: []error{ErrWrongTransferPassphrase, ErrTransferKeyMismatch}, asksKey: true,
+		},
+		{
+			name: "outsider, passphrase omitted", outsider: true, transferPass: pass,
+			want: []error{ErrTransferKeyMismatch}, asksKey: true,
+		},
+		{name: "no key, passphrase", noKey: true, transferPass: pass, given: pass},
+		{
+			name: "no key, wrong passphrase", noKey: true, transferPass: pass, given: "wrong",
+			want: []error{ErrWrongTransferPassphrase},
+		},
+		{
+			name: "no key, passphrase omitted", noKey: true, transferPass: pass,
+			want: []error{ErrTransferPassphraseRequired},
+		},
+	} {
+		for fn, open := range map[string]func(*api.Client, PassphraseReader) ([]string, error){
+			"info": func(c *api.Client, reader PassphraseReader) ([]string, error) {
+				res, err := GetTransferInfoWithParams(context.Background(), &config.Config{}, c,
+					TransferInfoParams{ShareID: "sh1", Passphrase: tt.given}, reader)
+				if err != nil {
+					return nil, err
+				}
+				var names []string
+				for _, f := range res.Files {
+					names = append(names, f.Name)
+				}
+
+				return names, nil
+			},
+			"download": func(c *api.Client, reader PassphraseReader) ([]string, error) {
+				res, err := DownloadTransfer(context.Background(), &config.Config{}, c, DownloadTransferParams{
+					ShareID: "sh1", Passphrase: tt.given, OutputDir: filepath.Join(t.TempDir(), "out"),
+				}, reader, nil)
+				if err != nil {
+					return nil, err
+				}
+
+				return res.Files, nil
+			},
+		} {
+			t.Run(tt.name+"/"+fn, func(t *testing.T) {
+				s := &recipientServer{
+					t: t, userKey: mustKeyPair(t), sessKey: mustKeyPair(t),
+					noKey: tt.noKey, outsider: tt.outsider, passphrase: tt.transferPass,
+				}
+				asked := false
+				names, err := open(newRecipientTestClient(t, s), func() (string, error) {
+					asked = true
+
+					return transferTestReader()
+				})
+				for _, want := range tt.want {
+					if !errors.Is(err, want) {
+						t.Errorf("error = %v, want %v", err, want)
+					}
+				}
+				if len(tt.want) == 0 && (err != nil || !slices.Equal(names, []string{"hello.txt"})) {
+					t.Errorf("files = %q, %v, want hello.txt", names, err)
+				}
+				if asked != tt.asksKey {
+					t.Errorf("key passphrase read = %v, want %v", asked, tt.asksKey)
+				}
+			})
+		}
+	}
+}
+
+// GetTransferInfo keeps answering the details alone to a user without a key.
+func TestGetTransferInfo_NoKey(t *testing.T) {
+	s := &recipientServer{t: t, userKey: mustKeyPair(t), sessKey: mustKeyPair(t), noKey: true, passphrase: "p"}
+	res, err := GetTransferInfo(context.Background(), &config.Config{}, newRecipientTestClient(t, s),
+		"sh1", transferTestReader)
+	if err != nil || res.Details == nil || len(res.Files) != 0 {
+		t.Errorf("GetTransferInfo() = %+v, %v, want the details only", res, err)
+	}
+}
+
+// What cannot be decrypted is told apart from what looks like it.
+func TestGetTransferInfo_Unreadable(t *testing.T) {
+	info := func(t *testing.T, s *recipientServer) *TransferInfoResult {
+		t.Helper()
+		s.t, s.userKey = t, mustKeyPair(t)
+		if s.sessKey == nil {
+			s.sessKey = mustKeyPair(t)
+		}
+		res, err := GetTransferInfo(context.Background(), &config.Config{}, newRecipientTestClient(t, s),
+			"sh1", transferTestReader)
+		if err != nil {
+			t.Fatalf("GetTransferInfo() error = %v", err)
+		}
+		if len(res.Files) != 1 {
+			t.Fatalf("files = %+v, want one", res.Files)
+		}
+
+		return res
+	}
+
+	res := info(t, &recipientServer{badName: true, message: "not a ciphertext"})
+	if !res.Files[0].NameUnreadable || !res.MessageUnreadable || res.Message != "" {
+		t.Errorf("result = %+v, want an unreadable name and message", res)
+	}
+
+	res = info(t, &recipientServer{names: []string{"(encrypted)"}})
+	if res.Files[0].NameUnreadable || res.MessageUnreadable {
+		t.Errorf("result = %+v, want a readable name and no message", res)
+	}
+
+	sess := mustKeyPair(t)
+	enc, err := crypto.EncryptStringForKeys("hi", []string{sess.Recipient().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res = info(t, &recipientServer{sessKey: sess, message: enc}); res.Message != "hi" || res.MessageUnreadable {
+		t.Errorf("message = %q, unreadable = %v, want hi", res.Message, res.MessageUnreadable)
+	}
+}
+
+// OnFile is called for each file once it is in place, and only then.
+func TestDownloadTransfer_OnFile(t *testing.T) {
+	for _, keepTree := range []bool{false, true} {
+		t.Run(fmt.Sprintf("KeepTree=%v", keepTree), func(t *testing.T) {
+			s := &recipientServer{
+				t: t, userKey: mustKeyPair(t), sessKey: mustKeyPair(t), names: []string{"a/x.txt", "b/x.txt"},
+			}
+			out := filepath.Join(t.TempDir(), "out")
+			var done []string
+			res, err := DownloadTransfer(context.Background(), &config.Config{}, newRecipientTestClient(t, s),
+				DownloadTransferParams{ShareID: "sh1", OutputDir: out, KeepTree: keepTree, OnFile: func(name string) {
+					done = append(done, name)
+					want := fmt.Sprintf("file%d", len(done))
+					got, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(name))) //nolint:gosec // test path
+					if err != nil || string(got) != want {
+						t.Errorf("%s when OnFile is called = %q, %v, want %q", name, got, err, want)
+					}
+					if onDisk := listTree(t, out); len(onDisk) != len(done) {
+						t.Errorf("on disk = %q after %d files", onDisk, len(done))
+					}
+				}}, transferTestReader, nil)
+			if err != nil {
+				t.Fatalf("DownloadTransfer() error = %v", err)
+			}
+			if !slices.Equal(done, res.Files) || len(done) != 2 {
+				t.Errorf("OnFile names = %q, want %q", done, res.Files)
+			}
+		})
+	}
+}
+
+// A failed file is not reported.
+func TestDownloadTransfer_OnFileNotOnFailure(t *testing.T) {
+	for _, keepTree := range []bool{false, true} {
+		s := &recipientServer{t: t, userKey: mustKeyPair(t), sessKey: mustKeyPair(t), badChunks: true}
+		_, err := DownloadTransfer(context.Background(), &config.Config{}, newRecipientTestClient(t, s),
+			DownloadTransferParams{
+				ShareID: "sh1", OutputDir: filepath.Join(t.TempDir(), "out"), KeepTree: keepTree,
+				OnFile: func(name string) { t.Errorf("OnFile(%q) called for a failed file", name) },
+			}, transferTestReader, nil)
+		if err == nil {
+			t.Error("DownloadTransfer() succeeded, want an error")
+		}
+	}
+}
+
+// The refusals to create a transfer without a passphrase are testable too.
+func TestSendTransfer_PassphraseRequired(t *testing.T) {
+	for _, p := range []SendTransferParams{{}, {ToEmails: []string{"a@x"}}} {
+		s := &transferServer{t: t, userKey: mustKeyPair(t), keyless: true}
+		if err := sendTestTransfer(t, s, p); !errors.Is(err, ErrTransferPassphraseRequired) {
+			t.Errorf("SendTransfer(%+v) error = %v, want ErrTransferPassphraseRequired", p, err)
+		}
 	}
 }

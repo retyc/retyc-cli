@@ -150,10 +150,11 @@ type treeFile struct {
 
 // downloadTree writes files under outputDir, which exists. Every access goes
 // through an os.Root: a symbolic link found there never leads out of it.
-// Nothing is downloaded when one of the files is already present.
+// Nothing is downloaded when one of the files is already present. onFile is
+// DownloadTransferParams.OnFile.
 func downloadTree(
 	ctx context.Context, client *api.Client, outputDir string, files []treeFile,
-	identity *age.HybridIdentity, progress ProgressFn,
+	identity *age.HybridIdentity, progress ProgressFn, onFile func(name string),
 ) error {
 	root, err := os.OpenRoot(outputDir)
 	if err != nil {
@@ -169,6 +170,9 @@ func downloadTree(
 	for _, f := range files {
 		if err := downloadTreeFile(ctx, client, root, f, identity, progress); err != nil {
 			return fmt.Errorf("%s: %w", f.name, err)
+		}
+		if onFile != nil {
+			onFile(f.name)
 		}
 	}
 

@@ -36,6 +36,17 @@ type TransferFileInfo struct {
 	MIMEType   string
 	Size       int64
 	ChunkCount int
+	// NameUnreadable is set when the name could not be decrypted: Name is then
+	// a placeholder.
+	NameUnreadable bool
+}
+
+// TransferInfoParams holds the parameters of GetTransferInfoWithParams.
+type TransferInfoParams struct {
+	ShareID string
+	// Passphrase is the passphrase of the transfer, for a user without a key or
+	// who is not one of its recipients. See DownloadTransferParams.
+	Passphrase string
 }
 
 // TransferInfoResult holds the decrypted details of a transfer.
@@ -43,6 +54,9 @@ type TransferInfoResult struct {
 	Details *api.TransferDetails
 	Message string
 	Files   []TransferFileInfo
+	// MessageUnreadable is set when the transfer has a message that could not
+	// be decrypted: Message is then empty.
+	MessageUnreadable bool
 }
 
 // TransferSource is a local file to send under a name of the caller's choice.
@@ -79,14 +93,20 @@ type SendTransferResult struct {
 
 // DownloadTransferParams holds the parameters for downloading a transfer.
 type DownloadTransferParams struct {
-	ShareID    string
-	OutputDir  string
-	Passphrase string // optional — only needed when the user has no key for this transfer
+	ShareID   string
+	OutputDir string
+	// Passphrase is the passphrase of the transfer, needed when the user has no
+	// key for it. When given it is tried first; the user's key is the fallback.
+	Passphrase string
 	// KeepTree recreates the folders of the names ("Project/2025/quote.pdf")
 	// under OutputDir instead of writing every file directly in it. The names
 	// come from the sender: they are sanitized, and nothing is written outside
 	// OutputDir, not even through a symbolic link found there.
 	KeepTree bool
+	// OnFile, when not nil, is called once each file is complete under its
+	// final name, with the name it has in DownloadTransferResult.Files. The
+	// calls are sequential and the next file waits for them.
+	OnFile func(name string)
 }
 
 // DownloadTransferResult holds the result of a successful transfer download.
