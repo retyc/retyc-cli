@@ -318,3 +318,27 @@ func TestDownloadChunk(t *testing.T) {
 		t.Errorf("DownloadChunk() = %q, want %q", got, expected)
 	}
 }
+
+func TestGetTransferSender(t *testing.T) {
+	body := `{"email":"ada@example.com","full_name":"Ada Lovelace"}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/share/sh1/sender" {
+			t.Errorf("request = %s %s, want GET /share/sh1/sender", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	got, err := newTestClient(srv).GetTransferSender(context.Background(), "sh1")
+	if err != nil {
+		t.Fatalf("GetTransferSender() error = %v", err)
+	}
+	if got == nil || got.Email != "ada@example.com" || got.FullName == nil || *got.FullName != "Ada Lovelace" {
+		t.Errorf("sender = %+v, want Ada Lovelace", got)
+	}
+
+	body = "null" // an anonymous deposit
+	if got, err := newTestClient(srv).GetTransferSender(context.Background(), "sh1"); err != nil || got != nil {
+		t.Errorf("sender of a deposit = %+v, %v, want nil", got, err)
+	}
+}

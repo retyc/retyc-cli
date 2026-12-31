@@ -21,6 +21,19 @@ import (
 	"github.com/retyc/retyc-cli/core/diag"
 )
 
+var (
+	// ErrTransferKeyMismatch is returned when the user's key does not open a
+	// transfer: they are not one of its recipients, or their key changed. The
+	// passphrase of the transfer, if it has one, may still open it.
+	ErrTransferKeyMismatch = errors.New("the user's key does not open this transfer")
+	// ErrTransferPassphraseRequired is returned when only a passphrase opens
+	// the transfer (or lets it be created) and none is given.
+	ErrTransferPassphraseRequired = errors.New("transfer passphrase required")
+	// ErrWrongTransferPassphrase is returned when the passphrase given does not
+	// open the transfer. ErrWrongKeyPassphrase is about the user's key instead.
+	ErrWrongTransferPassphrase = errors.New("wrong transfer passphrase")
+)
+
 // ListTransfers returns a page of the authenticated user's transfers.
 // filter must be "sent" or "received".
 func ListTransfers(ctx context.Context, client *api.Client, filter string, page int) (*ListTransfersResult, error) {
@@ -37,65 +50,63 @@ func ListTransfers(ctx context.Context, client *api.Client, filter string, page 
 	}, nil
 }
 
-// GetTransferInfo fetches and decrypts the full details of a transfer.
+// GetTransferInfo fetches and decrypts the full details of a transfer with the
+// user's key. A user without a key gets the details alone.
 // reader is used to obtain the user's AGE key passphrase when not cached.
 func GetTransferInfo(
 	ctx context.Context, cfg *config.Config, client *api.Client, shareID string, reader PassphraseReader,
 ) (*TransferInfoResult, error) {
-	type detailsRes struct {
-		v   *api.TransferDetails
-		err error
+	details, userKey, err := fetchTransferAndKey(ctx, client, shareID, transferForCaller)
+	if err != nil {
+		return nil, err
 	}
-	type keyRes struct {
-		v   *api.UserKey
-		err error
-	}
-
-	detailsCh := make(chan detailsRes, 1)
-	keyCh := make(chan keyRes, 1)
-	go func() { v, err := transferForCaller(ctx, client, shareID); detailsCh <- detailsRes{v, err} }()
-	go func() { v, err := client.GetActiveKey(ctx); keyCh <- keyRes{v, err} }()
-
-	dr := <-detailsCh
-	kr := <-keyCh
-
-	if dr.err != nil {
-		return nil, fmt.Errorf("fetching transfer: %w", dr.err)
-	}
-	if kr.err != nil {
-		return nil, fmt.Errorf("fetching encryption key: %w", kr.err)
+	if details.SessionPrivateKeyEnc == nil || userKey == nil {
+		return &TransferInfoResult{Details: details}, nil
 	}
 
-	result := &TransferInfoResult{Details: dr.v}
+	return readTransferInfo(ctx, cfg, client, details, userKey, TransferInfoParams{ShareID: shareID}, reader)
+}
 
-	if dr.v.SessionPrivateKeyEnc == nil || kr.v == nil {
-		return result, nil
+// GetTransferInfoWithParams is GetTransferInfo for a user who may only have the
+// passphrase of the transfer. A transfer that the user can open with neither
+// their key nor p.Passphrase is an error (ErrTransferPassphraseRequired,
+// ErrWrongTransferPassphrase, ErrTransferKeyMismatch); one that is not
+// completed yet has details alone.
+func GetTransferInfoWithParams(
+	ctx context.Context, cfg *config.Config, client *api.Client, p TransferInfoParams, reader PassphraseReader,
+) (*TransferInfoResult, error) {
+	details, userKey, err := fetchTransferAndKey(ctx, client, p.ShareID, transferForCaller)
+	if err != nil {
+		return nil, err
+	}
+	if !transferCompleted(details) {
+		return &TransferInfoResult{Details: details}, nil
 	}
 
-	userIdentity, err := ResolveUserIdentity(ctx, cfg, kr.v, reader)
+	return readTransferInfo(ctx, cfg, client, details, userKey, p, reader)
+}
+
+// readTransferInfo decrypts the message and the file list of a transfer.
+func readTransferInfo(
+	ctx context.Context, cfg *config.Config, client *api.Client, details *api.TransferDetails, userKey *api.UserKey,
+	p TransferInfoParams, reader PassphraseReader,
+) (*TransferInfoResult, error) {
+	sessionIdentity, err := openTransfer(ctx, cfg, details, userKey, p.Passphrase, reader)
 	if err != nil {
 		return nil, err
 	}
 
-	sessionKeyStr, err := crypto.DecryptToString(*dr.v.SessionPrivateKeyEnc, userIdentity)
-	if err != nil {
-		return nil, fmt.Errorf("decrypting session key (key mismatch?): %w", err)
-	}
-
-	sessionIdentity, err := crypto.ParseIdentity(sessionKeyStr)
-	if err != nil {
-		return nil, fmt.Errorf("parsing session identity: %w", err)
-	}
-
-	if dr.v.MessageEnc != nil {
-		msg, decErr := crypto.DecryptToString(*dr.v.MessageEnc, sessionIdentity)
+	result := &TransferInfoResult{Details: details}
+	if details.MessageEnc != nil {
+		msg, decErr := crypto.DecryptToString(*details.MessageEnc, sessionIdentity)
 		if decErr == nil {
 			result.Message = msg
 		}
+		result.MessageUnreadable = decErr != nil
 	}
 
 	for page := 1; ; page++ {
-		filePage, err := client.ListFiles(ctx, shareID, page)
+		filePage, err := client.ListFiles(ctx, p.ShareID, page)
 		if err != nil {
 			return nil, fmt.Errorf("fetching files: %w", err)
 		}
@@ -109,11 +120,12 @@ func GetTransferInfo(
 				mimeType, _ = crypto.DecryptToString(f.TypeEnc, sessionIdentity)
 			}
 			result.Files = append(result.Files, TransferFileInfo{
-				ID:         f.ID,
-				Name:       name,
-				MIMEType:   mimeType,
-				Size:       f.OriginalSize,
-				ChunkCount: f.ChunkCount,
+				ID:             f.ID,
+				Name:           name,
+				MIMEType:       mimeType,
+				Size:           f.OriginalSize,
+				ChunkCount:     f.ChunkCount,
+				NameUnreadable: decErr != nil,
 			})
 		}
 		if page >= filePage.Pages {
@@ -122,6 +134,146 @@ func GetTransferInfo(
 	}
 
 	return result, nil
+}
+
+// fetchTransferAndKey fetches a transfer through fetch and the user's active
+// key (nil when they have none) concurrently.
+func fetchTransferAndKey(
+	ctx context.Context, client *api.Client, shareID string,
+	fetch func(context.Context, *api.Client, string) (*api.TransferDetails, error),
+) (*api.TransferDetails, *api.UserKey, error) {
+	type detailsRes struct {
+		v   *api.TransferDetails
+		err error
+	}
+	type keyRes struct {
+		v   *api.UserKey
+		err error
+	}
+
+	detailsCh := make(chan detailsRes, 1)
+	keyCh := make(chan keyRes, 1)
+	go func() { v, err := fetch(ctx, client, shareID); detailsCh <- detailsRes{v, err} }()
+	go func() { v, err := client.GetActiveKey(ctx); keyCh <- keyRes{v, err} }()
+
+	dr := <-detailsCh
+	kr := <-keyCh
+
+	if dr.err != nil {
+		return nil, nil, fmt.Errorf("fetching transfer: %w", dr.err)
+	}
+	if kr.err != nil {
+		return nil, nil, fmt.Errorf("fetching encryption key: %w", kr.err)
+	}
+
+	return dr.v, kr.v, nil
+}
+
+// transferCompleted reports whether the transfer has the key material that its
+// completion adds.
+func transferCompleted(details *api.TransferDetails) bool {
+	return details.SessionPrivateKeyEnc != nil || details.SessionPrivateKeyEncForPassphrase != nil
+}
+
+// openTransfer returns the session identity of a transfer. A passphrase is
+// tried first: it spares the user the unlocking of a key that may not open the
+// transfer. Their key stays the fallback, so a needless or wrong passphrase
+// never locks out a recipient.
+func openTransfer(
+	ctx context.Context, cfg *config.Config, details *api.TransferDetails, userKey *api.UserKey,
+	passphrase string, reader PassphraseReader,
+) (*age.HybridIdentity, error) {
+	hasKeyPath := userKey != nil && details.SessionPrivateKeyEnc != nil
+	hasPassphrasePath := details.EphemeralPrivateKeyEnc != nil && details.SessionPrivateKeyEncForPassphrase != nil
+
+	switch {
+	case !hasKeyPath && !hasPassphrasePath:
+		return nil, errors.New("no decryption path available - neither user key nor passphrase data found")
+	case !hasKeyPath && passphrase == "":
+		return nil, fmt.Errorf("%w but not provided", ErrTransferPassphraseRequired)
+	case !hasPassphrasePath || passphrase == "":
+		return openTransferWithKey(ctx, cfg, details, userKey, reader)
+	}
+
+	identity, passErr := openTransferWithPassphrase(ctx, details, passphrase)
+	if passErr == nil || !hasKeyPath {
+		return identity, passErr
+	}
+	identity, err := openTransferWithKey(ctx, cfg, details, userKey, reader)
+	if err != nil {
+		return nil, fmt.Errorf("%w; %w", passErr, err)
+	}
+
+	return identity, nil
+}
+
+// openTransferWithKey opens the session key encrypted for the user.
+func openTransferWithKey(
+	ctx context.Context, cfg *config.Config, details *api.TransferDetails, userKey *api.UserKey,
+	reader PassphraseReader,
+) (*age.HybridIdentity, error) {
+	userIdentity, err := ResolveUserIdentity(ctx, cfg, userKey, reader)
+	if err != nil {
+		return nil, err
+	}
+
+	return decryptSessionIdentity(*details.SessionPrivateKeyEnc, userIdentity)
+}
+
+// openTransferWithPassphrase opens the session key encrypted for the ephemeral
+// key, itself encrypted with the passphrase of the transfer.
+func openTransferWithPassphrase(
+	ctx context.Context, details *api.TransferDetails, passphrase string,
+) (*age.HybridIdentity, error) {
+	ephPrivKey, err := decryptKeyWithPassphrase(ctx, "transfer", *details.EphemeralPrivateKeyEnc, passphrase)
+	if err != nil {
+		if isNoIdentityMatch(err) {
+			return nil, ErrWrongTransferPassphrase
+		}
+
+		return nil, fmt.Errorf("decrypting ephemeral key: %w", err)
+	}
+	ephIdentity, err := crypto.ParseIdentity(ephPrivKey)
+	if err != nil {
+		return nil, fmt.Errorf("parsing ephemeral identity: %w", err)
+	}
+	sessionPrivKey, err := crypto.DecryptToString(*details.SessionPrivateKeyEncForPassphrase, ephIdentity)
+	if err != nil {
+		return nil, fmt.Errorf("decrypting session key: %w", err)
+	}
+
+	return parseSessionIdentity(sessionPrivKey)
+}
+
+// decryptSessionIdentity decrypts the session key of a transfer with the
+// user's identity.
+func decryptSessionIdentity(sessionPrivKeyEnc string, userIdentity *age.HybridIdentity) (*age.HybridIdentity, error) {
+	sessionPrivKey, err := crypto.DecryptToString(sessionPrivKeyEnc, userIdentity)
+	if err != nil {
+		if isNoIdentityMatch(err) {
+			err = fmt.Errorf("%w: %w", ErrTransferKeyMismatch, err)
+		}
+
+		return nil, fmt.Errorf("decrypting session key: %w", err)
+	}
+
+	return parseSessionIdentity(sessionPrivKey)
+}
+
+func parseSessionIdentity(sessionPrivKey string) (*age.HybridIdentity, error) {
+	identity, err := crypto.ParseIdentity(sessionPrivKey)
+	if err != nil {
+		return nil, fmt.Errorf("parsing session identity: %w", err)
+	}
+
+	return identity, nil
+}
+
+// isNoIdentityMatch tells a wrong key or passphrase from a damaged ciphertext.
+func isNoIdentityMatch(err error) bool {
+	_, ok := errors.AsType[*age.NoIdentityMatchError](err)
+
+	return ok
 }
 
 // SendTransfer creates and uploads a new transfer.
@@ -165,14 +317,14 @@ func SendTransfer(
 	// fetch the encrypted files, so it is set only with a passphrase.
 	needPassphrase := passphrase != ""
 	if !needPassphrase && len(p.ToEmails) == 0 {
-		return nil, errors.New("transfer passphrase required without recipients; it must be provided or generated")
+		return nil, fmt.Errorf("%w without recipients; it must be provided or generated", ErrTransferPassphraseRequired)
 	}
 
 	share, err := client.CreateShare(ctx, p.ExpireSecs, titlePtr, needPassphrase, p.ToEmails)
 	if err != nil {
 		if api.ErrorCode(err) == api.CodePassphraseRequired {
-			return nil, fmt.Errorf("transfer passphrase required: a recipient has no encryption key; "+
-				"it must be provided or generated: %w", err)
+			return nil, fmt.Errorf("%w: a recipient has no encryption key; "+
+				"it must be provided or generated: %w", ErrTransferPassphraseRequired, err)
 		}
 
 		return nil, fmt.Errorf("creating transfer: %w", err)
@@ -295,81 +447,24 @@ func isShareForbidden(err error) bool {
 
 // DownloadTransfer downloads and decrypts all files from a transfer into outputDir.
 // reader is used to obtain the user's AGE key passphrase when not cached.
-// Set p.Passphrase when the user has no key for this transfer (passphrase path).
+// Set p.Passphrase when the user's key does not open this transfer.
 func DownloadTransfer(
 	ctx context.Context, cfg *config.Config, client *api.Client,
 	p DownloadTransferParams, reader PassphraseReader, progress ProgressFn,
 ) (*DownloadTransferResult, error) {
-	type detailsRes struct {
-		v   *api.TransferDetails
-		err error
+	fetch := func(ctx context.Context, client *api.Client, shareID string) (*api.TransferDetails, error) {
+		return client.GetTransfer(ctx, shareID)
 	}
-	type keyRes struct {
-		v   *api.UserKey
-		err error
+	details, userKey, err := fetchTransferAndKey(ctx, client, p.ShareID, fetch)
+	if err != nil {
+		return nil, err
 	}
-
-	detailsCh := make(chan detailsRes, 1)
-	keyCh := make(chan keyRes, 1)
-	go func() { v, err := client.GetTransfer(ctx, p.ShareID); detailsCh <- detailsRes{v, err} }()
-	go func() { v, err := client.GetActiveKey(ctx); keyCh <- keyRes{v, err} }()
-
-	dr := <-detailsCh
-	kr := <-keyCh
-
-	if dr.err != nil {
-		return nil, fmt.Errorf("fetching transfer: %w", dr.err)
-	}
-	if kr.err != nil {
-		return nil, fmt.Errorf("fetching encryption key: %w", kr.err)
-	}
-
-	details := dr.v
-
-	if details.SessionPrivateKeyEnc == nil && details.SessionPrivateKeyEncForPassphrase == nil {
+	if !transferCompleted(details) {
 		return nil, errors.New("transfer not yet completed - no encrypted content available")
 	}
-
-	var sessionIdentity *age.HybridIdentity
-
-	if kr.v != nil && details.SessionPrivateKeyEnc != nil {
-		userIdentity, err := ResolveUserIdentity(ctx, cfg, kr.v, reader)
-		if err != nil {
-			return nil, err
-		}
-		sessionPrivKey, err := crypto.DecryptToString(*details.SessionPrivateKeyEnc, userIdentity)
-		if err != nil {
-			return nil, fmt.Errorf("decrypting session key (key mismatch?): %w", err)
-		}
-		si, err := crypto.ParseIdentity(sessionPrivKey)
-		if err != nil {
-			return nil, fmt.Errorf("parsing session identity: %w", err)
-		}
-		sessionIdentity = si
-	} else {
-		if details.EphemeralPrivateKeyEnc == nil || details.SessionPrivateKeyEncForPassphrase == nil {
-			return nil, errors.New("no decryption path available - neither user key nor passphrase data found")
-		}
-		if p.Passphrase == "" {
-			return nil, errors.New("transfer passphrase required but not provided")
-		}
-		ephPrivKey, err := decryptKeyWithPassphrase(ctx, "transfer", *details.EphemeralPrivateKeyEnc, p.Passphrase)
-		if err != nil {
-			return nil, errors.New("wrong transfer passphrase")
-		}
-		ephIdentity, err := crypto.ParseIdentity(ephPrivKey)
-		if err != nil {
-			return nil, fmt.Errorf("parsing ephemeral identity: %w", err)
-		}
-		sessionPrivKey, err := crypto.DecryptToString(*details.SessionPrivateKeyEncForPassphrase, ephIdentity)
-		if err != nil {
-			return nil, fmt.Errorf("decrypting session key: %w", err)
-		}
-		si, err := crypto.ParseIdentity(sessionPrivKey)
-		if err != nil {
-			return nil, fmt.Errorf("parsing session identity: %w", err)
-		}
-		sessionIdentity = si
+	sessionIdentity, err := openTransfer(ctx, cfg, details, userKey, p.Passphrase, reader)
+	if err != nil {
+		return nil, err
 	}
 
 	var allFiles []api.TransferFile
@@ -418,7 +513,7 @@ func DownloadTransfer(
 		if err := os.MkdirAll(outputDir, 0o700); err != nil {
 			return nil, fmt.Errorf("creating output directory: %w", err)
 		}
-		if err := downloadTree(ctx, client, outputDir, files, sessionIdentity, progress); err != nil {
+		if err := downloadTree(ctx, client, outputDir, files, sessionIdentity, progress, p.OnFile); err != nil {
 			return nil, err
 		}
 
@@ -447,6 +542,9 @@ func DownloadTransfer(
 			return nil, fmt.Errorf("%s: %w", f.name, err)
 		}
 		downloadedFiles = append(downloadedFiles, localNames[i])
+		if p.OnFile != nil {
+			p.OnFile(localNames[i])
+		}
 	}
 
 	return &DownloadTransferResult{
